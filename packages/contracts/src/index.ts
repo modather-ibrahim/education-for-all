@@ -111,6 +111,62 @@ export const DocumentStatusSchema = z
   })
   .meta({ id: 'DocumentStatus' });
 
+export const AuthzExplainRequestSchema = z
+  .object({
+    targetUserId: z.string().min(1),
+    targetRoleTemplates: z.array(z.string()).min(1).default(['RT-02']),
+    resourceType: z.string().min(1),
+    resourceId: z.string().optional(),
+    action: z.string().min(1),
+    campusId: z.string().optional(),
+    purpose: z.string().optional(),
+  })
+  .meta({ id: 'AuthzExplainRequest' });
+
+export const AuthzDecisionStepSchema = z.object({
+  step: z.int().min(1).max(7),
+  name: z.string(),
+  passed: z.boolean(),
+  reasonCode: z.string(),
+  detail: z.string().optional(),
+});
+
+export const AuthzExplainResponseSchema = z
+  .object({
+    allowed: z.boolean(),
+    httpStatusHint: z.int(),
+    primaryReasonCode: z.string(),
+    vaultRedacted: z.boolean(),
+    adminSummary: z.object({ ar: z.string(), en: z.string() }),
+    userMessage: z.object({ ar: z.string(), en: z.string() }),
+    steps: z.array(AuthzDecisionStepSchema),
+  })
+  .meta({ id: 'AuthzExplainResponse' });
+
+export const AuthzSimulateRequestSchema = z
+  .object({
+    baseTemplateId: z.string().optional(),
+    proposedRoleName: z.string().min(1),
+    currentPermissions: z.array(z.string()),
+    proposedPermissions: z.array(z.string()),
+    scope: z.enum(['T', 'C', 'P', 'L', 'D', 'S', 'K', 'Q', 'M', 'N', 'G', 'A', 'O']),
+    affectedUserIds: z.array(z.string()).default([]),
+  })
+  .meta({ id: 'AuthzSimulateRequest' });
+
+export const AuthzSimulateResponseSchema = z
+  .object({
+    affectedUserCount: z.int().nonnegative(),
+    gained: z.array(z.string()),
+    lost: z.array(z.string()),
+    guaranteeViolations: z.array(z.string()),
+    dependencyViolations: z.array(z.string()),
+    escalationViolations: z.array(z.string()),
+    requiresApproval: z.boolean(),
+    summary: z.object({ ar: z.string(), en: z.string() }),
+  })
+  .meta({ id: 'AuthzSimulateResponse' });
+
 export type Problem = z.infer<typeof ProblemSchema>;
 export type Health = z.infer<typeof HealthSchema>;
 export type Me = z.infer<typeof MeSchema>;
@@ -120,4 +176,8 @@ export type CreateSchool = z.infer<typeof CreateSchoolSchema>;
 export type School = z.infer<typeof SchoolSchema>;
 export type CertificateRequest = z.infer<typeof CertificateRequestSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
+export type AuthzExplainRequest = z.infer<typeof AuthzExplainRequestSchema>;
+export type AuthzExplainResponse = z.infer<typeof AuthzExplainResponseSchema>;
+export type AuthzSimulateRequest = z.infer<typeof AuthzSimulateRequestSchema>;
+export type AuthzSimulateResponse = z.infer<typeof AuthzSimulateResponseSchema>;
 export { z };

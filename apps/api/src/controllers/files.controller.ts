@@ -4,6 +4,8 @@ import type { FastifyRequest } from 'fastify';
 import { ZodResponse } from 'nestjs-zod';
 import { sql } from '@pc/db';
 import { newId, storageKeys, type StoragePort } from '@pc/ports';
+import { RequirePermission } from '../auth/authz.decorator.js';
+import { AuthzGuard } from '../auth/authz.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { FileUploadedDto } from '../dto.js';
 import { TenantContext } from '../infra/tenant-context.js';
@@ -11,7 +13,7 @@ import { STORAGE_PORT } from '../tokens.js';
 
 @ApiTags('files')
 @ApiCookieAuth()
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, AuthzGuard)
 @Controller({ path: 'files', version: '1' })
 export class FilesController {
   constructor(
@@ -24,6 +26,7 @@ export class FilesController {
    * audit row and the outbox event in one short tenant transaction (the upload never holds a transaction open).
    */
   @Post()
+  @RequirePermission('tenancy.person.edit')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     required: true,

@@ -252,7 +252,7 @@ function buildMatrixRequest(
               tenantId: subjectTenant,
               approvedBySchoolAdmin: true,
               modules: [permission.module],
-              validUntil: FUTURE,
+              validUntil: new Date(NOW.getTime() + 24 * 3600_000),
             }
           : undefined,
       emergencyGrants:

@@ -5,11 +5,13 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import type { Database } from '@pc/db';
 import type { AuthPort, StoragePort } from '@pc/ports';
 import type { ApiConfig } from './config.js';
+import { AuthzController } from './controllers/authz.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
 import { FilesController } from './controllers/files.controller.js';
 import { HealthController } from './controllers/health.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { SchoolsController } from './controllers/schools.controller.js';
+import { AuthzGuard } from './auth/authz.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { ProblemFilter } from './infra/problem.filter.js';
 import { TenantContext } from './infra/tenant-context.js';
@@ -28,7 +30,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [ClsModule.forRoot({ global: true, middleware: { mount: true, generateId: true } })],
-      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController],
+      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController, AuthzController],
       providers: [
         { provide: CONFIG, useValue: deps.config },
         { provide: DATABASE, useValue: deps.database },
@@ -36,6 +38,7 @@ export class AppModule {
         { provide: STORAGE_PORT, useValue: deps.storage },
         TenantContext,
         SessionGuard,
+        AuthzGuard,
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
         { provide: APP_FILTER, useClass: ProblemFilter },

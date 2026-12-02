@@ -4,6 +4,8 @@ import type { FastifyReply } from 'fastify';
 import { ZodResponse } from 'nestjs-zod';
 import { sql } from '@pc/db';
 import { newId, storageKeys, type StoragePort } from '@pc/ports';
+import { RequirePermission } from '../auth/authz.decorator.js';
+import { AuthzGuard } from '../auth/authz.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { CertificateRequestDto, DocumentStatusDto } from '../dto.js';
 import { TenantContext } from '../infra/tenant-context.js';
@@ -11,7 +13,7 @@ import { STORAGE_PORT } from '../tokens.js';
 
 @ApiTags('documents')
 @ApiCookieAuth()
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, AuthzGuard)
 @Controller({ path: 'documents', version: '1' })
 export class DocumentsController {
   constructor(
@@ -21,6 +23,7 @@ export class DocumentsController {
 
   /** Queues a synthetic Arabic certificate: audit + outbox in one transaction; the worker renders it. */
   @Post('certificates')
+  @RequirePermission('academic.report_card.view')
   @HttpCode(202)
   @ZodResponse({ status: 202, type: DocumentStatusDto })
   async requestCertificate(@Body() body: CertificateRequestDto) {
@@ -35,6 +38,7 @@ export class DocumentsController {
   }
 
   @Get(':id')
+  @RequirePermission('academic.report_card.view')
   @ZodResponse({ type: DocumentStatusDto })
   async status(@Param('id', new ParseUUIDPipe()) id: string) {
     const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));
@@ -42,6 +46,7 @@ export class DocumentsController {
   }
 
   @Get(':id/content')
+  @RequirePermission('academic.report_card.view')
   @ApiProduces('application/pdf')
   async content(@Param('id', new ParseUUIDPipe()) id: string, @Res() reply: FastifyReply) {
     const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));

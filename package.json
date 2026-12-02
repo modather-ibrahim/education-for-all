@@ -20,7 +20,8 @@
     "guard:i18n": "pnpm --filter @pc/i18n run check",
     "guard:openapi": "pnpm --filter @pc/api run openapi:check",
     "guard:mermaid": "node tools/guards/mermaid-guard.mjs",
-    "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid",
+    "guard:authz-routes": "pnpm --filter @pc/authz run build && node tools/guards/authz-routes-guard.mjs",
+    "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid && pnpm guard:authz-routes",
     "ci": "pnpm typecheck && pnpm lint && pnpm guard:all && pnpm test && pnpm test:integration",
     "guard:prove": "node tools/guards/prove-guards.mjs",
     "guard:rls": "pnpm --filter @pc/db exec node dist/admin/cli.js check"

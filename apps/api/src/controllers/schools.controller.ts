@@ -5,19 +5,22 @@ import { ZodResponse } from 'nestjs-zod';
 import { catalogKeys } from '@pc/flags-catalog';
 import { effectiveSettings, isCountryCode, isCurriculumCode } from '@pc/profiles';
 import { isUuid, newId } from '@pc/ports';
+import { RequirePermission } from '../auth/authz.decorator.js';
+import { AuthzGuard } from '../auth/authz.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { CreateSchoolDto, EffectiveSettingsDto, SchoolDto } from '../dto.js';
 import { TenantContext } from '../infra/tenant-context.js';
 
 @ApiTags('schools')
 @ApiCookieAuth()
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, AuthzGuard)
 @Controller({ path: 'schools', version: '1' })
 export class SchoolsController {
   constructor(@Inject(TenantContext) private readonly tenant: TenantContext) {}
 
   /** State-changing command: `Idempotency-Key` (a client UUIDv7) is mandatory and bound to the payload (T110 §4.1). */
   @Post()
+  @RequirePermission('tenancy.structure.create')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Client-generated UUIDv7 operation id' })
   @ZodResponse({ status: 201, type: SchoolDto })
   async create(@Body() body: CreateSchoolDto, @Headers('idempotency-key') operationId?: string) {
@@ -40,6 +43,7 @@ export class SchoolsController {
 
   /** Effective settings with their reasons (the "why?" view, T139 §1.1). */
   @Get(':id/settings/effective')
+  @RequirePermission('config.settings.view')
   @ApiQuery({ name: 'keys', required: false, description: 'Comma-separated keys; all catalog keys when omitted' })
   @ZodResponse({ type: EffectiveSettingsDto })
   async effective(@Param('id', new ParseUUIDPipe()) schoolId: string, @Query('keys') keys?: string) {
