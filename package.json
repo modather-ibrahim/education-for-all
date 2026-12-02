@@ -21,7 +21,9 @@
     "guard:openapi": "pnpm --filter @pc/api run openapi:check",
     "guard:mermaid": "node tools/guards/mermaid-guard.mjs",
     "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid",
-    "ci": "pnpm typecheck && pnpm lint && pnpm guard:all && pnpm test && pnpm test:integration"
+    "ci": "pnpm typecheck && pnpm lint && pnpm guard:all && pnpm test && pnpm test:integration",
+    "guard:prove": "node tools/guards/prove-guards.mjs",
+    "guard:rls": "pnpm --filter @pc/db exec node dist/admin/cli.js check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -30,6 +32,8 @@
     "dependency-cruiser": "^18.9.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
+    "mermaid": "^12.4.1",
+    "playwright": "^1.65.2",
     "secretlint": "^14.1.0",
     "turbo": "^2.11.13",
     "typescript": "5.9.3",

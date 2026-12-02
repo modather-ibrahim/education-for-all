@@ -13,8 +13,8 @@ const FILE = fileURLToPath(new URL('../openapi.json', import.meta.url));
 
 const deps = createDependencies({
   profile: 'test',
-  appDbUrl: 'postgres://app_role:unused@127.0.0.1:1/none',
-  authDbUrl: 'postgres://auth_role:unused@127.0.0.1:1/none',
+  appDbUrl: 'postgres://app_role@127.0.0.1:1/none',
+  authDbUrl: 'postgres://auth_role@127.0.0.1:1/none',
   authSecret: 'openapi-generation-only-secret-000000',
   publicUrl: 'http://localhost:3000',
   dataDir: '.',

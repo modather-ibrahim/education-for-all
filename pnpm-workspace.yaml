@@ -2,7 +2,6 @@ packages:
   - apps/*
   - packages/*
   - profiles
-  - tools/*
 onlyBuiltDependencies:
   - esbuild
   - '@swc/core'
