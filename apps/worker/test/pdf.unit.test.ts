@@ -17,6 +17,8 @@ describe('Arabic PDF rendering (Playwright, self-hosted fonts)', () => {
     const fonts = embeddedFonts(pdf);
     expect(fonts.some((f) => f.startsWith('IBMPlexSansArabic'))).toBe(true);
     expect(fonts.some((f) => f.startsWith('NotoNaskhArabic'))).toBe(true);
+    // Only the two approved, self-hosted families: no system fallback font slipped in.
+    expect(fonts.filter((f) => !/^(IBMPlexSansArabic|NotoNaskhArabic)-/.test(f))).toEqual([]);
     expect(renderer.blockedRequests).toEqual([]);
   });
 

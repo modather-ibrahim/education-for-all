@@ -1,0 +1,118 @@
+# Profile `lan` (School-in-a-Box, TADR-13 §3): the device IS the official server, PostgreSQL only.
+# Every service sits on an `internal` network: NO route to the internet (egress deny).
+# HTTPS on school.local from the local, name-constrained PKI. The `smoke` service is the egress-denied test.
+# Usage: deploy/lan/run-egress-test.sh
+name: pc-lan
+
+x-image: &image
+  image: platform-core:local
+  build: { context: .., dockerfile: deploy/Dockerfile }
+  networks: [school]
+
+x-db-env: &db-env
+  PC_DB_URL: postgres://postgres@db:5432/platform
+  PC_DB_SUPERUSER_URL: postgres://postgres:${PC_DB_SUPERUSER_PASSWORD:?}@db:5432/platform
+  PC_DB_URL_MIGRATOR: postgres://migrator_role:${PC_DB_PASSWORD_MIGRATOR:?}@db:5432/platform
+  PC_DB_URL_APP: postgres://app_role:${PC_DB_PASSWORD_APP:?}@db:5432/platform
+  PC_DB_URL_RELAY: postgres://outbox_relay:${PC_DB_PASSWORD_RELAY:?}@db:5432/platform
+  PC_DB_URL_WORKER: postgres://jobs_worker:${PC_DB_PASSWORD_WORKER:?}@db:5432/platform
+  PC_DB_URL_AUTH: postgres://auth_role:${PC_DB_PASSWORD_AUTH:?}@db:5432/platform
+  PC_DB_PASSWORD_MIGRATOR: ${PC_DB_PASSWORD_MIGRATOR}
+  PC_DB_PASSWORD_APP: ${PC_DB_PASSWORD_APP}
+  PC_DB_PASSWORD_RELAY: ${PC_DB_PASSWORD_RELAY}
+  PC_DB_PASSWORD_WORKER: ${PC_DB_PASSWORD_WORKER}
+  PC_DB_PASSWORD_AUTH: ${PC_DB_PASSWORD_AUTH}
+
+x-app-env: &app-env
+  <<: *db-env
+  PC_PROFILE: lan
+  PC_LAN_TENANT_ID: 0190f5a0-0000-7000-8000-0000000001a0
+  PC_AUTH_SECRET: ${PC_AUTH_SECRET:?}
+  PC_PUBLIC_URL: https://school.local:3000
+  PC_DATA_DIR: /data
+  PC_TLS_CERT_FILE: /pki/server-chain.crt
+  PC_TLS_KEY_FILE: /pki/server.key
+  NODE_EXTRA_CA_CERTS: /pki/root.crt
+
+networks:
+  school:
+    internal: true
+
+services:
+  db:
+    image: postgres:18
+    networks: [school]
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_PASSWORD: ${PC_DB_SUPERUSER_PASSWORD:?}
+    # Durability on a single box (TADR-13 §3). WAL archiving to the second disk is host configuration.
+    command: ['postgres', '-c', 'synchronous_commit=on', '-c', 'fsync=on', '-c', 'full_page_writes=on']
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U postgres -d platform'], interval: 2s, timeout: 3s, retries: 30 }
+
+  pki:
+    <<: *image
+    user: '0:0'
+    command: ['sh', '-c', 'sh deploy/lan/pki/make-pki.sh /pki && chown -R 1001:1001 /pki']
+    volumes: [pki:/pki]
+    restart: 'no'
+
+  init:
+    <<: *image
+    environment:
+      <<: *app-env
+      PC_SEED_TENANT_ID: 0190f5a0-0000-7000-8000-0000000001a0
+      PC_SEED_TENANT_CODE: school-box
+      PC_SEED_COUNTRY: SD-INPERSON
+      PC_SEED_CURRICULUM: SD
+      PC_SEED_EMAIL: ${PC_SEED_EMAIL:?}
+      PC_SEED_PASSWORD: ${PC_SEED_PASSWORD:?}
+    command: ['sh', '-c', 'node packages/db/dist/admin/cli.js bootstrap && node packages/db/dist/admin/cli.js migrate && node packages/db/dist/admin/cli.js check && node apps/api/dist/seed.js']
+    depends_on:
+      db: { condition: service_healthy }
+      pki: { condition: service_completed_successfully }
+    volumes: [pki:/pki:ro]
+    restart: 'no'
+
+  api:
+    <<: *image
+    networks:
+      school:
+        aliases: [school.local]
+    environment: *app-env
+    volumes: [files:/data, pki:/pki:ro]
+    depends_on:
+      init: { condition: service_completed_successfully }
+      pki: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('https://school.local:3000/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  worker:
+    <<: *image
+    environment: *app-env
+    command: ['node', 'apps/worker/dist/main.js']
+    volumes: [files:/data, pki:/pki:ro]
+    depends_on:
+      init: { condition: service_completed_successfully }
+      pki: { condition: service_completed_successfully }
+
+  smoke:
+    <<: *image
+    profiles: [test]
+    environment:
+      NODE_EXTRA_CA_CERTS: /pki/root.crt
+      PC_BASE_URL: https://school.local:3000
+      PC_SEED_EMAIL: ${PC_SEED_EMAIL:?}
+      PC_SEED_PASSWORD: ${PC_SEED_PASSWORD:?}
+      PC_LAN_TENANT_ID: 0190f5a0-0000-7000-8000-0000000001a0
+    command: ['node', 'deploy/lan/lan-smoke.mjs']
+    volumes: [pki:/pki:ro]
+    depends_on: { api: { condition: service_healthy } }
+
+volumes:
+  pgdata: {}
+  files: {}
+  pki: {}

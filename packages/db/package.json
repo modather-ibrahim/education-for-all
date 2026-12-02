@@ -28,8 +28,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
+    "test": "vitest run --passWithNoTests --dir test/unit",
+    "test:integration": "vitest run",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

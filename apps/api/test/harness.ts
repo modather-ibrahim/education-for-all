@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provisionDatabase } from '@pc/db/admin';
@@ -28,7 +28,10 @@ export interface ApiHarness {
 export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiHarness> {
   const pg = await startPostgres();
   const { urls } = await provisionDatabase(pg.superuserUrl, TEST_ROLE_PASSWORDS);
+  const webDist = await mkdtemp(join(tmpdir(), 'pc-web-'));
+  await writeFile(join(webDist, 'index.html'), '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div></body></html>');
   const config: ApiConfig = {
+    webDist,
     profile: 'test',
     appDbUrl: urls.app,
     authDbUrl: urls.auth,

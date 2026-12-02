@@ -54,6 +54,17 @@ describe('identity and tenant resolution', () => {
     expect((await json(res)).code).toBe('auth.not_a_member');
   });
 
+  it('serves the self-hosted web client with an SPA fallback, never for API paths', async () => {
+    for (const path of ['/', '/settings/schools']) {
+      const res = await fetch(`${h.base}${path}`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('id="root"');
+    }
+    const api = await fetch(`${h.base}/v1/does-not-exist`);
+    expect(api.status).toBe(404);
+    expect(api.headers.get('content-type')).toContain('application/problem+json');
+  });
+
   it('public self sign-up is closed', async () => {
     const res = await fetch(`${h.base}/api/auth/sign-up/email`, {
       method: 'POST',

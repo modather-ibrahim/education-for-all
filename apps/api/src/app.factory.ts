@@ -79,9 +79,12 @@ export async function createApiApp(deps: AppDependencies & { closeAll?(): Promis
     // Self-hosted web client (fonts and assets included): no CDN, works with no internet in `lan`.
     const root = resolve(config.webDist);
     await app.register(fastifyStatic, { root, prefix: '/', wildcard: false });
-    app.getHttpAdapter().getInstance().setNotFoundHandler((req, reply) => {
-      if (req.method === 'GET' && !req.url.startsWith('/v1/') && !req.url.startsWith('/api/')) return reply.sendFile('index.html', root);
-      return reply.status(404).send({ code: 'resource.not_found', status: 404 });
+    // SPA fallback as the lowest-priority route (Nest owns the not-found handler). API paths never fall back.
+    app.getHttpAdapter().getInstance().get('/*', (req, reply) => {
+      if (req.url.startsWith('/v1/') || req.url.startsWith('/api/')) {
+        return reply.status(404).header('content-type', 'application/problem+json').send({ type: 'urn:problem:resource.not_found', code: 'resource.not_found', status: 404, title: 'Not found', traceId: String(req.id) });
+      }
+      return reply.sendFile('index.html', root);
     });
   }
   await app.init();

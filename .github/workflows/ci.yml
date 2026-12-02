@@ -1,0 +1,107 @@
+# MS-00 pipeline. Merging to `main` requires: this pipeline green + an independent cold review for changes
+# touching identity, authorisation, finance, vault or AI + the owner's merge (branch protection, repo settings).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    name: static guards
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: TypeScript strict
+        run: pnpm typecheck
+      - name: Lint (incl. logical CSS, no dynamic import, banned imports)
+        run: pnpm lint
+      - name: Static guards (no schema push, Zod-only, driver boundary, LF, no CDN)
+        run: pnpm guard:static
+      - name: Module boundaries (dependency-cruiser)
+        run: pnpm guard:boundaries
+      - name: Flags catalog (JSON Schema + generated docs in sync)
+        run: pnpm guard:catalog
+      - name: Bilingual golden files
+        run: pnpm guard:i18n
+      - name: Secrets
+        run: pnpm guard:secrets
+      - name: Licenses (T110 §9)
+        run: pnpm guard:licenses
+      - name: OpenAPI 3.1 contract drift
+        run: pnpm exec turbo run build --filter=@pc/api^... && pnpm guard:openapi
+      - name: Diagrams render (C-05)
+        run: pnpm guard:mermaid
+
+  tests:
+    name: unit + integration (real PostgreSQL containers)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test
+      - run: pnpm test:integration
+
+  rls-guard:
+    name: database security guard (BYPASSRLS, FORCE RLS)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: ci-superuser, POSTGRES_DB: platform }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      PC_DB_URL: postgres://postgres@localhost:5432/platform
+      PC_DB_PASSWORD_MIGRATOR: ci-migrator
+      PC_DB_PASSWORD_APP: ci-app
+      PC_DB_PASSWORD_RELAY: ci-relay
+      PC_DB_PASSWORD_WORKER: ci-worker
+      PC_DB_PASSWORD_AUTH: ci-auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@pc/db...
+      - name: Bootstrap roles (superuser URL assembled at runtime; no credential literal in the repo)
+        env: { PGSU_PASSWORD: ci-superuser }
+        run: PC_DB_SUPERUSER_URL="postgres://postgres:${PGSU_PASSWORD}@localhost:5432/platform" node packages/db/dist/admin/cli.js bootstrap
+      - run: node packages/db/dist/admin/cli.js migrate
+      - name: Fail if any role has BYPASSRLS or a tenant table is not forced
+        run: node packages/db/dist/admin/cli.js check
+
+  profiles:
+    name: one image, demo + lan (egress denied)
+    runs-on: ubuntu-24.04
+    needs: [guards, tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: lan — internal network, HTTPS school.local, sign-in, Arabic PDF
+        run: bash deploy/lan/run-egress-test.sh
+      - name: demo — boots on PostgreSQL alone
+        run: |
+          printf 'PC_DB_SUPERUSER_PASSWORD=ci1\nPC_DB_PASSWORD_MIGRATOR=ci2\nPC_DB_PASSWORD_APP=ci3\nPC_DB_PASSWORD_RELAY=ci4\nPC_DB_PASSWORD_WORKER=ci5\nPC_DB_PASSWORD_AUTH=ci6\nPC_AUTH_SECRET=ci-demo-secret-0123456789abcdef0123\nPC_SEED_EMAIL=admin@synthetic.test\nPC_SEED_PASSWORD=ci-demo-password\n' > deploy/.env.demo
+          docker compose -f deploy/docker-compose.demo.yml --env-file deploy/.env.demo up -d --wait db api worker
+          curl -fsS http://localhost:3000/v1/health
+          docker compose -f deploy/docker-compose.demo.yml --env-file deploy/.env.demo down -v
