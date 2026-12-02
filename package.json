@@ -1,0 +1,43 @@
+{
+  "name": "platform-core",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint . --max-warnings=0",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration --concurrency=1",
+    "guard:boundaries": "depcruise apps packages profiles --config .dependency-cruiser.cjs",
+    "guard:static": "node tools/guards/static-guards.mjs",
+    "guard:secrets": "secretlint \"**/*\" --secretlintignore .secretlintignore",
+    "guard:licenses": "node tools/guards/license-guard.mjs",
+    "guard:catalog": "pnpm --filter @pc/flags-catalog run check",
+    "guard:i18n": "pnpm --filter @pc/i18n run check",
+    "guard:openapi": "pnpm --filter @pc/api run openapi:check",
+    "guard:mermaid": "node tools/guards/mermaid-guard.mjs",
+    "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid",
+    "ci": "pnpm typecheck && pnpm lint && pnpm guard:all && pnpm test && pnpm test:integration",
+    "guard:prove": "node tools/guards/prove-guards.mjs",
+    "guard:rls": "pnpm --filter @pc/db exec node dist/admin/cli.js check"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
+    "@types/node": "^24.19.4",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "mermaid": "^12.4.1",
+    "playwright": "^1.65.2",
+    "secretlint": "^14.1.0",
+    "turbo": "^2.11.13",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

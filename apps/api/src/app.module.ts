@@ -1,0 +1,45 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { ClsModule } from 'nestjs-cls';
+import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import type { Database } from '@pc/db';
+import type { AuthPort, StoragePort } from '@pc/ports';
+import type { ApiConfig } from './config.js';
+import { DocumentsController } from './controllers/documents.controller.js';
+import { FilesController } from './controllers/files.controller.js';
+import { HealthController } from './controllers/health.controller.js';
+import { MeController } from './controllers/me.controller.js';
+import { SchoolsController } from './controllers/schools.controller.js';
+import { SessionGuard } from './auth/session.guard.js';
+import { ProblemFilter } from './infra/problem.filter.js';
+import { TenantContext } from './infra/tenant-context.js';
+import { AUTH_PORT, CONFIG, DATABASE, STORAGE_PORT } from './tokens.js';
+
+export interface AppDependencies {
+  readonly config: ApiConfig;
+  readonly database: Database;
+  readonly auth: AuthPort;
+  readonly storage: StoragePort;
+}
+
+@Module({})
+export class AppModule {
+  static forRoot(deps: AppDependencies): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [ClsModule.forRoot({ global: true, middleware: { mount: true, generateId: true } })],
+      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController],
+      providers: [
+        { provide: CONFIG, useValue: deps.config },
+        { provide: DATABASE, useValue: deps.database },
+        { provide: AUTH_PORT, useValue: deps.auth },
+        { provide: STORAGE_PORT, useValue: deps.storage },
+        TenantContext,
+        SessionGuard,
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
+        { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+        { provide: APP_FILTER, useClass: ProblemFilter },
+      ],
+    };
+  }
+}

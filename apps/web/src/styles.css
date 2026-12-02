@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@pc/ui/tokens.css';
+@source '../../../packages/ui/src';
+
+html { font-family: var(--font-sans); color: var(--color-ink); }

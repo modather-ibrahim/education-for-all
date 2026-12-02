@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://platform-core.local/schemas/flags-catalog.schema.json",
+  "title": "Flags & settings catalog (single source of truth, C-04)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "version", "precedence", "families", "keys"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
+    "precedence": {
+      "description": "Resolution order, highest authority first (owner decision): platform → country → curriculum → tenant → school.",
+      "const": ["platform", "country", "curriculum", "tenant", "school"]
+    },
+    "families": { "type": "array", "items": { "$ref": "#/$defs/family" } },
+    "keys": { "type": "array", "items": { "$ref": "#/$defs/key" } }
+  },
+  "$defs": {
+    "layer": { "enum": ["platform", "country", "curriculum", "tenant", "school"] },
+    "kind": { "enum": ["compliance", "ceiling", "preference", "entitlement", "ops"] },
+    "merge": {
+      "description": "locked: only layers at or above owner_layer may set it. override: nearest layer at or above owner_layer wins. min/max: layers below the owner can only tighten in `direction`. intersection: allow-lists (lower layers select within). union: required sets (lower layers may add).",
+      "enum": ["locked", "min", "max", "intersection", "union", "override"]
+    },
+    "valueType": { "enum": ["boolean", "integer", "enum", "string_list", "json"] },
+    "common": {
+      "type": "object",
+      "required": ["kind", "value_type", "default", "merge", "owner_layer", "default_note", "sources"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/kind" },
+        "value_type": { "$ref": "#/$defs/valueType" },
+        "enum": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+        "unit": { "type": "string" },
+        "default": {},
+        "merge": { "$ref": "#/$defs/merge" },
+        "direction": { "enum": ["lower_is_stricter", "higher_is_stricter"] },
+        "owner_layer": { "$ref": "#/$defs/layer" },
+        "default_note": { "type": "string", "minLength": 1 },
+        "sources": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "decision": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "merge": { "enum": ["min", "max"] } } },
+          "then": { "required": ["direction"], "properties": { "value_type": { "enum": ["boolean", "integer"] } } } },
+        { "if": { "properties": { "merge": { "const": "min" } } }, "then": { "properties": { "direction": { "const": "lower_is_stricter" } } } },
+        { "if": { "properties": { "merge": { "const": "max" } } }, "then": { "properties": { "direction": { "const": "higher_is_stricter" } } } },
+        { "if": { "properties": { "merge": { "enum": ["intersection", "union"] } } },
+          "then": { "properties": { "value_type": { "const": "string_list" } } } },
+        { "if": { "properties": { "value_type": { "const": "enum" } } }, "then": { "required": ["enum"] } },
+        { "if": { "properties": { "value_type": { "const": "integer" } } }, "then": { "required": ["unit"] } },
+        { "if": { "properties": { "kind": { "const": "ops" } } }, "then": { "properties": { "owner_layer": { "const": "platform" }, "merge": { "const": "locked" } } } },
+        { "if": { "properties": { "kind": { "const": "entitlement" } } }, "then": { "properties": { "owner_layer": { "const": "tenant" } } } },
+        { "if": { "properties": { "kind": { "const": "preference" } } }, "then": { "properties": { "merge": { "const": "override" } } } },
+        { "if": { "properties": { "kind": { "const": "compliance" } } }, "then": { "properties": { "merge": { "not": { "const": "override" } } } } }
+      ]
+    },
+    "key": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["key"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" },
+        "family": { "type": "string" }
+      }
+    },
+    "family": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["pattern", "param", "members"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "pattern": { "type": "string", "pattern": "^[a-z][a-z0-9_.]*<[a-z_]+>[a-z0-9_.]*$" },
+        "param": { "type": "string", "pattern": "^[a-z_]+$" },
+        "members": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }, "uniqueItems": true }
+      }
+    }
+  }
+}

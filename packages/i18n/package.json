@@ -1,0 +1,28 @@
+{
+  "name": "@pc/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "@pc/source": "./src/index.ts",
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./golden": {
+      "@pc/source": "./src/golden.ts",
+      "types": "./dist/src/golden.d.ts",
+      "default": "./dist/src/golden.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check": "tsx src/cli.ts check",
+    "approve": "tsx src/cli.ts approve"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

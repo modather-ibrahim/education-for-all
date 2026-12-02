@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": [
+    "src",
+    "messages/*.json"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "src/cli.ts"
+  ]
+}

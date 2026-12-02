@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.turbo
+.git
+deploy/lan/pki/out
+deploy/.env*
+!deploy/.env.example
+**/*.log

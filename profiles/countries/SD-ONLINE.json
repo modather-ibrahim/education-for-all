@@ -1,0 +1,25 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "SD-ONLINE",
+  "axis": "country",
+  "version": "2026.12.0",
+  "effective_from": "2026-09-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "السودان — أونلاين", "en": "Sudan — online" },
+  "meta": { "currency": "SDG", "cell": "by-contract", "source": "T139 §6.2; values are ASSUMPTION until verified (DEC-044)" },
+  "values": {
+    "market.code": { "value": "SD", "basis": "OWNER" },
+    "locale.calendars": { "value": ["gregorian"], "basis": "ASSUMPTION" },
+    "curriculum.profile": { "value": ["SD"], "basis": "OWNER" },
+    "payments.rails": { "value": ["bank_transfer_proof", "card", "wallet"], "basis": "OWNER", "note": "التحويل بإثبات والعملات" },
+    "finance.multi_currency": { "value": true, "basis": "OWNER" },
+    "finance.bank_transfer_proof": { "value": true, "basis": "OWNER" },
+    "attendance.policy.virtual_presence": { "value": "on", "basis": "OWNER", "note": "باب الحصة الموحد" },
+    "privacy.enhanced_consent_age": { "value": 13, "basis": "OWNER" },
+    "privacy.breach.authority_hours": { "value": 72, "basis": "OWNER" },
+    "privacy.dsr.deadline": { "value": 30, "basis": "OWNER" },
+    "ai.stage.ceiling": { "value": 1, "basis": "ASSUMPTION", "note": "الأشد" },
+    "ai.barrier.mode": { "value": "none", "basis": "OWNER" },
+    "hosting.cross_region_dr": { "value": false, "basis": "OWNER" }
+  }
+}

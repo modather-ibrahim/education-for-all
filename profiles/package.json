@@ -1,0 +1,23 @@
+{
+  "name": "@pc/profiles",
+  "version": "2026.12.0",
+  "private": true,
+  "type": "module",
+  "description": "Versioned market (country) and curriculum profiles, compiled into the build through a typed registry.",
+  "exports": {
+    ".": {
+      "@pc/source": "./src/index.ts",
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pc/flags-catalog": "workspace:*",
+    "ajv": "^8.20.0"
+  }
+}

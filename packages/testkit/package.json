@@ -1,0 +1,25 @@
+{
+  "name": "@pc/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "@pc/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "testcontainers": "^12.2.2"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist" },
+  "include": ["src", "countries/*.json", "curricula/*.json", "profile.schema.json"],
+  "exclude": ["**/*.test.ts"]
+}

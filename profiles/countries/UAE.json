@@ -1,0 +1,27 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "UAE",
+  "axis": "country",
+  "version": "2026.12.0",
+  "effective_from": "2026-09-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "الإمارات العربية المتحدة", "en": "United Arab Emirates" },
+  "meta": { "currency": "AED", "cell": "uae", "source": "T139 §4" },
+  "values": {
+    "market.code": { "value": "UAE", "basis": "DESIGN" },
+    "locale.calendars": { "value": ["gregorian", "hijri"], "basis": "DESIGN", "note": "ميلادي أساساً، وهجري للعرض" },
+    "curriculum.profile": { "value": ["UK", "US", "IB", "IN", "MOE-UAE", "SD"], "basis": "RESEARCHED", "note": "مناهج متعددة في المدرسة الواحدة؛ والمنهج السوداني مسموح (DEC-056)" },
+    "payments.rails": { "value": ["card", "wallet", "installments", "pdc"], "basis": "RESEARCHED", "verification": "PL-CO-02" },
+    "finance.multi_currency": { "value": false, "basis": "DESIGN", "note": "الخلية الإماراتية تفوتر بعملة الدولة" },
+    "finance.bank_transfer_proof": { "value": false, "basis": "DESIGN", "note": "ليس من قنوات الدفع المعتمدة في ملف الإمارات" },
+    "privacy.enhanced_consent_age": { "value": 13, "basis": "RESEARCHED", "verification": "PL-AE-01" },
+    "privacy.dsr.deadline": { "value": 30, "basis": "DESIGN", "verification": "PL-AE-02" },
+    "compliance.consent.uae": { "value": true, "basis": "RESEARCHED", "verification": "PL-AE-01" },
+    "ai.stage.ceiling": { "value": 2, "basis": "DESIGN", "verification": "PL-AE-08" },
+    "ai.barrier.mode": { "value": "none", "basis": "RESEARCHED", "verification": "PL-AE-08" },
+    "ai.exam_context": { "value": false, "basis": "RESEARCHED", "verification": "PL-AE-08" },
+    "einvoice.mode.b2c": { "value": "off", "basis": "RESEARCHED", "verification": "PL-AE-06" },
+    "exchange.esis": { "value": "files", "basis": "RESEARCHED", "verification": "PL-AE-07" },
+    "hosting.cross_region_dr": { "value": false, "basis": "DESIGN", "verification": "PL-AE-03" }
+  }
+}

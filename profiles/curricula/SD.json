@@ -1,0 +1,24 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "SD",
+  "axis": "curriculum",
+  "version": "2026.12.0",
+  "effective_from": "2026-09-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "المنهج السوداني", "en": "Sudanese curriculum" },
+  "meta": {
+    "structure": "6-3-3",
+    "certificates": ["primary", "intermediate", "secondary"],
+    "terms": 2,
+    "source": "T139 §6.2–§6.3, DEC-056",
+    "note": "The curriculum carries the practices Sudanese schools expect. Country-axis requests (payments, currencies) take effect ONLY where the country profile permits them (T139 §6.1: the curriculum never relaxes a country rule)."
+  },
+  "values": {
+    "academic.ranking": { "value": true, "basis": "OWNER", "note": "ترتيب مزدوج ومشترك؛ في الشهادة وتقارير الموظفين فقط" },
+    "grading.scheme": { "value": { "scale": "percent", "pass_mark": 50 }, "basis": "ASSUMPTION" },
+    "locale.calendars": { "value": ["gregorian"], "basis": "ASSUMPTION" },
+    "payments.rails": { "value": ["card", "wallet", "installments", "pdc", "bank_transfer_proof"], "basis": "OWNER", "note": "طلب من محور المنهج؛ يُستبعد منه ما لا تسمح به الدولة" },
+    "finance.multi_currency": { "value": true, "basis": "OWNER", "note": "طلب من محور المنهج؛ لا يسري إلا إن سمحت الدولة" },
+    "finance.bank_transfer_proof": { "value": true, "basis": "OWNER", "note": "طلب من محور المنهج؛ لا يسري إلا إن سمحت الدولة" }
+  }
+}

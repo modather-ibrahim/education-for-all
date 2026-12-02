@@ -1,0 +1,25 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "SD-INPERSON",
+  "axis": "country",
+  "version": "2026.12.0",
+  "effective_from": "2026-09-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "السودان — حضوري", "en": "Sudan — in person" },
+  "meta": { "currency": "SDG", "cell": "sd", "source": "T139 §6.2; values are ASSUMPTION until verified (DEC-044)" },
+  "values": {
+    "market.code": { "value": "SD", "basis": "OWNER" },
+    "locale.calendars": { "value": ["gregorian"], "basis": "ASSUMPTION" },
+    "curriculum.profile": { "value": ["SD"], "basis": "OWNER" },
+    "payments.rails": { "value": ["cash", "pdc", "bank_transfer_proof"], "basis": "OWNER", "note": "نقد، وشيكات آجلة، وتحويل بإثبات مع مطابقة كشف الحساب" },
+    "finance.multi_currency": { "value": true, "basis": "OWNER", "note": "بجدول أسعار المدرسة" },
+    "finance.bank_transfer_proof": { "value": true, "basis": "OWNER" },
+    "offline.staff_write": { "value": true, "basis": "OWNER", "note": "كتابة الموظفين عند الانقطاع (TADR-13)" },
+    "privacy.enhanced_consent_age": { "value": 13, "basis": "OWNER", "note": "الأشد من UAE/KSA؛ غياب قانون شامل لا يخفف شيئاً" },
+    "privacy.breach.authority_hours": { "value": 72, "basis": "OWNER" },
+    "privacy.dsr.deadline": { "value": 30, "basis": "OWNER" },
+    "ai.stage.ceiling": { "value": 1, "basis": "ASSUMPTION", "note": "الأشد" },
+    "ai.barrier.mode": { "value": "none", "basis": "OWNER" },
+    "hosting.cross_region_dr": { "value": false, "basis": "OWNER" }
+  }
+}
