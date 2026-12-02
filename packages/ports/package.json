@@ -8,6 +8,11 @@
       "@pc/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./local-storage": {
+      "@pc/source": "./src/adapters/local-storage.ts",
+      "types": "./dist/adapters/local-storage.d.ts",
+      "default": "./dist/adapters/local-storage.js"
     }
   },
   "scripts": {
@@ -17,5 +22,8 @@
   },
   "dependencies": {
     "uuid": "^14.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
   }
 }

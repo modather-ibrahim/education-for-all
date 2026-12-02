@@ -1,0 +1,51 @@
+import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Res, UseGuards } from '@nestjs/common';
+import { ApiCookieAuth, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { FastifyReply } from 'fastify';
+import { ZodResponse } from 'nestjs-zod';
+import { sql } from '@pc/db';
+import { newId, storageKeys, type StoragePort } from '@pc/ports';
+import { SessionGuard } from '../auth/session.guard.js';
+import { CertificateRequestDto, DocumentStatusDto } from '../dto.js';
+import { TenantContext } from '../infra/tenant-context.js';
+import { STORAGE_PORT } from '../tokens.js';
+
+@ApiTags('documents')
+@ApiCookieAuth()
+@UseGuards(SessionGuard)
+@Controller({ path: 'documents', version: '1' })
+export class DocumentsController {
+  constructor(
+    @Inject(TenantContext) private readonly tenant: TenantContext,
+    @Inject(STORAGE_PORT) private readonly storage: StoragePort,
+  ) {}
+
+  /** Queues a synthetic Arabic certificate: audit + outbox in one transaction; the worker renders it. */
+  @Post('certificates')
+  @HttpCode(202)
+  @ZodResponse({ status: 202, type: DocumentStatusDto })
+  async requestCertificate(@Body() body: CertificateRequestDto) {
+    const { userId } = this.tenant.principal();
+    const id = newId();
+    await this.tenant.transaction(async (tx, scope) => {
+      await tx.execute(sql`insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
+        values ((select app.require_tenant()), ${newId()}, ${userId}, 'document.certificate.requested', ${id}, '{}'::jsonb)`);
+      scope.emit({ topic: 'document.certificate.requested', aggregateType: 'document', aggregateId: id, payload: { documentId: id, ...body } });
+    });
+    return { id, status: 'queued' as const };
+  }
+
+  @Get(':id')
+  @ZodResponse({ type: DocumentStatusDto })
+  async status(@Param('id', new ParseUUIDPipe()) id: string) {
+    const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));
+    return bytes ? { id, status: 'ready' as const, sizeBytes: bytes.byteLength } : { id, status: 'queued' as const };
+  }
+
+  @Get(':id/content')
+  @ApiProduces('application/pdf')
+  async content(@Param('id', new ParseUUIDPipe()) id: string, @Res() reply: FastifyReply) {
+    const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));
+    if (!bytes) throw new NotFoundException('resource.not_found');
+    return reply.header('content-type', 'application/pdf').header('content-disposition', `inline; filename="${id}.pdf"`).send(Buffer.from(bytes));
+  }
+}

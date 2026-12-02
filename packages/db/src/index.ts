@@ -6,3 +6,5 @@ export { runOperation, payloadHash, canonicalJson, type OperationInput, type Ope
 export { TenantContextError, OperationConflictError, isTenantContextError, sqlState, TENANT_CONTEXT_MISSING, APPEND_ONLY_VIOLATION } from './errors.js';
 export { OutboxRelay, type OutboxRelayOptions, type RelayedEvent, type RelayRoute } from './relay/outbox-relay.js';
 export * as tables from './schema/index.js';
+/** Query-building helper re-exported so apps share this package's drizzle instance (no direct driver access). */
+export { sql } from 'drizzle-orm';

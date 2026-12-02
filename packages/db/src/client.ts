@@ -45,6 +45,8 @@ export interface Database {
    * 6. COMMIT
    */
   withTenant<T>(tenantId: TenantId | string, fn: (tx: TenantTx, scope: TenantScope) => Promise<T>): Promise<T>;
+  /** Liveness probe (`select 1`); touches no tenant table. */
+  ping(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -82,6 +84,9 @@ export function createDatabase(options: DatabaseOptions): Database {
         for (const event of pending) await writeOutboxRow(tx, event);
         return result;
       });
+    },
+    async ping() {
+      await pool.query('select 1');
     },
     async close() {
       await pool.end();

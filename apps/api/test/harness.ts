@@ -1,0 +1,71 @@
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { provisionDatabase } from '@pc/db/admin';
+import { startPostgres, SYNTHETIC, TEST_ROLE_PASSWORDS, type TestDatabase } from '@pc/testkit';
+import { createApiApp, createDependencies, type ApiApp } from '../src/app.factory.js';
+import type { ApiConfig } from '../src/config.js';
+import { seedSynthetic } from '../src/seed.js';
+
+export const USERS = {
+  a: { email: 'admin.a@synthetic.test', password: 'synthetic-password-a', name: 'Admin A', role: 'school_admin' },
+  b: { email: 'admin.b@synthetic.test', password: 'synthetic-password-b', name: 'Admin B', role: 'school_admin' },
+};
+export const SCHOOLS = {
+  a: '0190f5a0-0000-7000-8000-0000000005aa',
+  b: '0190f5a0-0000-7000-8000-0000000005bb',
+};
+
+export interface ApiHarness {
+  pg: TestDatabase;
+  urls: Record<'migrator' | 'app' | 'relay' | 'worker' | 'auth', string>;
+  api: ApiApp;
+  config: ApiConfig;
+  base: string;
+  stop(): Promise<void>;
+}
+
+export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiHarness> {
+  const pg = await startPostgres();
+  const { urls } = await provisionDatabase(pg.superuserUrl, TEST_ROLE_PASSWORDS);
+  const config: ApiConfig = {
+    profile: 'test',
+    appDbUrl: urls.app,
+    authDbUrl: urls.auth,
+    authSecret: 'synthetic-test-secret-0123456789abcdef',
+    publicUrl: 'http://localhost:3000',
+    dataDir: await mkdtemp(join(tmpdir(), 'pc-api-')),
+    maxUploadBytes: 256 * 1024,
+    version: 'test',
+    host: '127.0.0.1',
+    port: 0,
+    ...overrides,
+  };
+  const deps = createDependencies(config);
+  // Tenant A: a Sudanese-curriculum school in a UAE cell. Tenant B: a UK-curriculum school in KSA.
+  await seedSynthetic({ migratorUrl: urls.migrator, auth: deps.auth, tenantId: SYNTHETIC.tenantA, tenantCode: 'a', countryProfile: 'UAE',
+    school: { id: SCHOOLS.a, nameAr: 'مدرسة النيل', nameEn: 'Nile School', curriculum: 'SD' }, user: USERS.a });
+  await seedSynthetic({ migratorUrl: urls.migrator, auth: deps.auth, tenantId: SYNTHETIC.tenantB, tenantCode: 'b', countryProfile: 'KSA',
+    school: { id: SCHOOLS.b, nameAr: 'مدرسة الرياض', nameEn: 'Riyadh School', curriculum: 'UK' }, user: USERS.b });
+  const api = await createApiApp(deps);
+  await api.app.listen({ host: '127.0.0.1', port: 0 });
+  const address = api.app.getHttpServer().address() as { port: number };
+  return {
+    pg, urls, api, config, base: `http://127.0.0.1:${address.port}`,
+    async stop() {
+      await api.close();
+      await pg.stop();
+    },
+  };
+}
+
+/** Signs in through the real /api/auth endpoint and returns the session cookie. */
+export async function signIn(base: string, user: { email: string; password: string }): Promise<string> {
+  const res = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+    body: JSON.stringify({ email: user.email, password: user.password }),
+  });
+  if (res.status !== 200) throw new Error(`sign-in failed: ${res.status} ${await res.text()}`);
+  return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+}
