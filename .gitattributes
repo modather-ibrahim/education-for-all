@@ -1,0 +1,9 @@
+# All text is normalised to LF in the repository and in working trees (cross-platform builds, Docker, shell scripts).
+* text=auto eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.png binary
+*.pdf binary
