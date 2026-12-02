@@ -13,6 +13,8 @@ let h: ApiHarness;
 let cookieA: string;
 let cookieB: string;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- assertions inspect untyped JSON
+const json = (r: Response): Promise<any> => r.json();
 const as = (cookie: string, tenant: string, extra: Record<string, string> = {}) => ({ cookie, 'x-tenant-id': tenant, ...extra });
 
 beforeAll(async () => {
@@ -28,28 +30,28 @@ describe('identity and tenant resolution', () => {
   it('health is green on PostgreSQL alone', async () => {
     const res = await fetch(`${h.base}/v1/health`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: 'ok', database: 'ok' });
+    expect(await json(res)).toMatchObject({ status: 'ok', database: 'ok' });
   });
 
   it('answers unauthenticated calls with a bilingual problem document (Arabic by default)', async () => {
     const ar = await fetch(`${h.base}/v1/me`);
     expect(ar.status).toBe(401);
     expect(ar.headers.get('content-type')).toContain('application/problem+json');
-    expect(await ar.json()).toMatchObject({ code: 'auth.unauthenticated', title: 'سجّل دخولك أولاً.' });
+    expect(await json(ar)).toMatchObject({ code: 'auth.unauthenticated', title: 'سجّل دخولك أولاً.' });
     const en = await fetch(`${h.base}/v1/me`, { headers: { 'accept-language': 'en' } });
-    expect((await en.json()).title).toBe('Please sign in first.');
+    expect((await json(en)).title).toBe('Please sign in first.');
   });
 
   it('signs in through the Auth port and resolves membership under RLS', async () => {
     const res = await fetch(`${h.base}/v1/me`, { headers: as(cookieA, SYNTHETIC.tenantA) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ email: USERS.a.email, tenantId: SYNTHETIC.tenantA, roles: ['school_admin'] });
+    expect(await json(res)).toMatchObject({ email: USERS.a.email, tenantId: SYNTHETIC.tenantA, roles: ['school_admin'] });
   });
 
   it('a valid session for tenant A gets 404 (not 403) when it routes to tenant B', async () => {
     const res = await fetch(`${h.base}/v1/me`, { headers: as(cookieA, SYNTHETIC.tenantB) });
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe('auth.not_a_member');
+    expect((await json(res)).code).toBe('auth.not_a_member');
   });
 
   it('public self sign-up is closed', async () => {
@@ -74,7 +76,7 @@ describe('commands: Zod validation and idempotency', () => {
   it('rejects an invalid body with 422 from the Zod contract (no class-validator)', async () => {
     const res = await post({ nameAr: 'x', curriculumProfile: 'SD' }, newId());
     expect(res.status).toBe(422);
-    const body = await res.json();
+    const body = await json(res);
     expect(body.code).toBe('request.invalid');
     expect(body.errors.map((e: { field: string }) => e.field)).toEqual(expect.arrayContaining(['nameAr', 'nameEn']));
   });
@@ -87,19 +89,19 @@ describe('commands: Zod validation and idempotency', () => {
     const key = newId();
     const first = await post(school, key);
     expect(first.status).toBe(201);
-    const a = await first.json();
-    const second = await (await post(school, key)).json();
+    const a = await json(first);
+    const second = await json(await post(school, key));
     expect(second).toEqual({ ...a, replayed: true });
     expect(a.replayed).toBe(false);
     const conflict = await post({ ...school, nameEn: 'Other' }, key);
     expect(conflict.status).toBe(409);
-    expect((await conflict.json()).code).toBe('operation.payload_mismatch');
+    expect((await json(conflict)).code).toBe('operation.payload_mismatch');
   });
 
   it('refuses a curriculum the tenant’s country does not permit', async () => {
     const res = await post({ ...school, curriculumProfile: 'KSA-NATIONAL' }, newId());
     expect(res.status).toBe(422);
-    expect((await res.json()).code).toBe('curriculum.not_permitted');
+    expect((await json(res)).code).toBe('curriculum.not_permitted');
   });
 });
 
@@ -116,7 +118,7 @@ describe('integration: a Sudanese-curriculum school inside a UAE cell (DEC-056, 
     const keys = 'academic.ranking,finance.multi_currency,finance.bank_transfer_proof,payments.rails,market.code';
     const res = await fetch(`${h.base}/v1/schools/${SCHOOLS.a}/settings/effective?keys=${keys}`, { headers: as(cookieA, SYNTHETIC.tenantA) });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await json(res);
     expect(body).toMatchObject({ country: 'UAE', curriculum: 'SD' });
     const get = (k: string) => body.settings.find((s: { key: string }) => s.key === k);
     expect(get('academic.ranking').value).toBe(true); // curriculum axis applies
@@ -147,7 +149,7 @@ describe('real multipart upload (@fastify/multipart)', () => {
     const bytes = randomBytes(150 * 1024);
     const res = await upload(bytes);
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await json(res);
     expect(body).toMatchObject({ filename: 'شهادة-اختبار.pdf', contentType: 'application/pdf', size: bytes.length });
     expect(body.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
     const onDisk = await readFile(join(h.config.dataDir, SYNTHETIC.tenantA, 'uploads', body.id));
