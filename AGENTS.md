@@ -36,6 +36,8 @@ Discovered natively by Claude Code and via `.agents/skills.json` by Antigravity:
 - `playwright-e2e-pdf` — Playwright E2E + Arabic PDF rendering + concurrency (`1` lan / `2` cloud)
 - `cold-security-review` — Independent cold review checklist for sensitive domains
 - `tdd-spec-workflow` — Spec-driven TDD workflow and verification gates
+- `authz-hybrid-engine` — T100 7-step PDP, 267×30 catalog, DEC-026, Why/What-If, route guard
+- `iam-bff-audit-chain` — BFF tenant binding, MFA/step-up, GAL-0..3, F1, support access, audit chain
 
 ## 6. Verification Commands
 Run before completing or merging any task:
