@@ -1,0 +1,28 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "KSA",
+  "axis": "country",
+  "version": "2026.12.0",
+  "effective_from": "2026-08-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "المملكة العربية السعودية", "en": "Kingdom of Saudi Arabia" },
+  "meta": { "currency": "SAR", "cell": "ksa", "source": "T139 §5" },
+  "values": {
+    "market.code": { "value": "KSA", "basis": "DESIGN" },
+    "locale.calendars": { "value": ["hijri", "gregorian"], "basis": "RESEARCHED", "note": "هجري وميلادي معاً في العرض والإدخال والمستندات" },
+    "curriculum.profile": { "value": ["KSA-NATIONAL", "UK", "US", "IB", "SD"], "basis": "RESEARCHED", "verification": "PL-SA-10" },
+    "payments.rails": { "value": ["sadad", "mada", "wallet", "card"], "basis": "RESEARCHED", "verification": "PL-CO-02" },
+    "finance.multi_currency": { "value": false, "basis": "DESIGN" },
+    "finance.bank_transfer_proof": { "value": false, "basis": "DESIGN" },
+    "privacy.breach.authority_hours": { "value": 72, "basis": "CONFIRMED", "note": "م.24" },
+    "privacy.dsr.deadline": { "value": 30, "basis": "CONFIRMED", "note": "م.3" },
+    "payments.fee_announcement_lead_days": { "value": 180, "basis": "RESEARCHED", "verification": "PL-SA-10" },
+    "identity.name.required_scripts": { "value": ["ar"], "basis": "RESEARCHED" },
+    "trust.guardian.assurance.consent": { "value": "GAL-2", "basis": "RESEARCHED", "verification": "PL-SA-01" },
+    "ai.stage.ceiling": { "value": 2, "basis": "DESIGN", "verification": "PL-SA-09" },
+    "ai.barrier.mode": { "value": "none", "basis": "DESIGN", "verification": "PL-SA-03" },
+    "einvoice.mode.b2c": { "value": "reporting", "basis": "RESEARCHED", "verification": "PL-SA-07" },
+    "exchange.noor.mode": { "value": "files", "basis": "RESEARCHED", "verification": "PL-SA-06" },
+    "hosting.cross_region_dr": { "value": false, "basis": "DESIGN", "verification": "PL-SA-04" }
+  }
+}

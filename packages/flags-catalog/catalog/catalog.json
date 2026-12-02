@@ -1,0 +1,2088 @@
+{
+  "$schema": "./catalog.schema.json",
+  "version": "2026.12.0",
+  "precedence": [
+    "platform",
+    "country",
+    "curriculum",
+    "tenant",
+    "school"
+  ],
+  "families": [
+    {
+      "pattern": "ai.stage1.<feature>",
+      "param": "feature",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "members": [
+        "data_quality",
+        "help_assistant",
+        "plan_draft",
+        "question_gen",
+        "translate_announcement"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "ai.stage2.<feature>",
+      "param": "feature",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "members": [
+        "nl_query",
+        "report_comments",
+        "timetable_suggest"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "channels.<name>",
+      "param": "name",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب العقد",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "members": [
+        "email",
+        "push",
+        "sms"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "channels.<name>.marketing",
+      "param": "name",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "**معطل**",
+      "sources": [
+        "T099"
+      ],
+      "members": [
+        "sms"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "compliance.consent.<market>",
+      "param": "market",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "max",
+      "owner_layer": "country",
+      "default_note": "مفعل",
+      "sources": [
+        "T096",
+        "T099",
+        "TRACEABILITY"
+      ],
+      "members": [
+        "uae"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "pattern": "compliance.retention.<market>",
+      "param": "market",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "جدول `RC-*` (`T098` §13)",
+      "sources": [
+        "T096",
+        "T098",
+        "T099",
+        "TRACEABILITY"
+      ],
+      "members": []
+    },
+    {
+      "pattern": "exchange.<authority>",
+      "param": "authority",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "`files`",
+      "sources": [
+        "T101"
+      ],
+      "members": [
+        "esis"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "integration.erp.<name>",
+      "param": "name",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T096",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "members": [],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "module.inspection.<framework>",
+      "param": "framework",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة",
+      "sources": [
+        "T096",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "members": [],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "payments.provider.<name>",
+      "param": "name",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل حتى العقد",
+      "sources": [
+        "T096",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "members": [
+        "direct_debit",
+        "installments",
+        "sadad"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "pattern": "tax.<market>",
+      "param": "market",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T099"
+      ],
+      "members": []
+    },
+    {
+      "pattern": "trust.guardian.assurance.<operation>",
+      "param": "operation",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "GAL-1",
+        "GAL-2",
+        "GAL-3"
+      ],
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T100"
+      ],
+      "members": [
+        "consent"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "key": "academic.admission_age",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "جدول الجهة المؤرخ",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "academic.grading_window",
+      "kind": "preference",
+      "value_type": "integer",
+      "default": 5,
+      "merge": "override",
+      "owner_layer": "school",
+      "unit": "business_days_after_term",
+      "default_note": "نهاية الفترة + 5 أيام عمل",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "academic.late_policy",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 0,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "percent_per_day",
+      "default_note": "مسموح بلا خصم",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "academic.national_subjects",
+      "kind": "compliance",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "union",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T099",
+        "T139"
+      ]
+    },
+    {
+      "key": "academic.promotion_rules",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "academic.ranking",
+      "kind": "preference",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "مفعل في المنهج السوداني، ومعطل افتراضاً في غيره",
+      "sources": [
+        "T139",
+        "DEC-056"
+      ],
+      "decision": "DEC-056"
+    },
+    {
+      "key": "academic.report_card.hold_reasons",
+      "kind": "compliance",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "union",
+      "owner_layer": "country",
+      "default_note": "قائمة الملف",
+      "sources": [
+        "T098",
+        "T099"
+      ]
+    },
+    {
+      "key": "academic.report_card.required_items",
+      "kind": "preference",
+      "value_type": "string_list",
+      "default": [
+        "comments",
+        "grades"
+      ],
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "التعليقات والدرجات",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "academic.track_rules",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "admissions.offer.deadline",
+      "kind": "preference",
+      "value_type": "integer",
+      "default": 14,
+      "merge": "override",
+      "owner_layer": "school",
+      "unit": "days",
+      "default_note": "14 يوماً",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "admissions.waitlist.order",
+      "kind": "preference",
+      "value_type": "string_list",
+      "default": [
+        "siblings",
+        "staff",
+        "date"
+      ],
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "الإخوة ثم الموظفون ثم التاريخ",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "ai.barrier.mode",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "none",
+        "pseudonymised"
+      ],
+      "default": "none",
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`none`",
+      "sources": [
+        "T143"
+      ]
+    },
+    {
+      "key": "ai.exam_context",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "ممنوع",
+      "sources": [
+        "T099",
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.platform.enabled",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "مفعل للمنصة، **معطل لكل مستأجر**",
+      "sources": [
+        "T096",
+        "T101",
+        "T143",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage.ceiling",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 2,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "stage",
+      "default_note": "`UAE`/`KSA`: المرحلة 2؛ `SD`: الأشد",
+      "sources": [
+        "T099",
+        "T139",
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage1.data_quality",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage1.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage1.help_assistant",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage1.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage1.plan_draft",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage1.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage1.question_gen",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T095",
+        "T139",
+        "T143"
+      ],
+      "family": "ai.stage1.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage1.translate_announcement",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage1.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage2.nl_query",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T109",
+        "T143"
+      ],
+      "family": "ai.stage2.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage2.report_comments",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage2.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage2.timetable_suggest",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "family": "ai.stage2.<feature>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage3.early_warning",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage4.admissions_support",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage4.grading_assist",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.stage4.student_tutor",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "**معطل**",
+      "sources": [
+        "T143"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ai.students.block",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`UAE`: دون 13 أو دون الصف 7",
+      "sources": [
+        "T099",
+        "T143"
+      ]
+    },
+    {
+      "key": "analytics.min_cell_size",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": 5,
+      "merge": "max",
+      "owner_layer": "country",
+      "unit": "count",
+      "default_note": "5",
+      "sources": [
+        "T098",
+        "T099",
+        "T142"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "api.public",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل (`R3`)",
+      "sources": [
+        "T096",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "attendance.policy",
+      "kind": "preference",
+      "value_type": "json",
+      "default": null,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "بحسب المدرسة",
+      "sources": [
+        "T095",
+        "T096",
+        "T098",
+        "T100",
+        "TRACEABILITY"
+      ]
+    },
+    {
+      "key": "attendance.policy.excuse_window",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 3,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "school_days",
+      "default_note": "3 أيام دراسية",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "attendance.policy.late_conversion",
+      "kind": "preference",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "معطل",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "attendance.policy.lock_after",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 0,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "hours_after_day_end",
+      "default_note": "نهاية اليوم الدراسي",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "attendance.policy.mode",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "per_period",
+        "daily"
+      ],
+      "default": "per_period",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "لكل حصة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "attendance.policy.notify",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "same_day_after_first_period",
+        "end_of_day",
+        "off"
+      ],
+      "default": "same_day_after_first_period",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "اليوم نفسه بعد الحصة الأولى",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "attendance.policy.thresholds",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "attendance.policy.unrecorded_alert",
+      "kind": "preference",
+      "value_type": "integer",
+      "default": 30,
+      "merge": "override",
+      "owner_layer": "school",
+      "unit": "minutes",
+      "default_note": "30 دقيقة بعد الحصة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "attendance.policy.virtual_presence",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "off",
+        "suggest",
+        "on"
+      ],
+      "default": "suggest",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "اقتراح (`SD/ONLINE` مفعل)",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "auth.child.login_mode",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "school_code",
+        "password",
+        "sso"
+      ],
+      "default": "school_code",
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "رمز المدرسة لـ`SB-1..2`",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "auth.mfa.required_roles",
+      "kind": "compliance",
+      "value_type": "string_list",
+      "default": [
+        "administration",
+        "finance",
+        "safeguarding",
+        "clinic"
+      ],
+      "merge": "union",
+      "owner_layer": "country",
+      "default_note": "الإدارة والمالية والحماية والعيادة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "auth.national_id.ksa",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل (`R2`)",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.national_id.uae",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل (`R2`)",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.provisioning",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.session.idle",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 480,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "minutes",
+      "default_note": "30 دقيقة للحساس، و8 ساعات لغيره",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.sso",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل حتى الإعداد",
+      "sources": [
+        "T096",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.sso.sync_max_lag",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 60,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "minutes",
+      "default_note": "60 دقيقة",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "auth.step_up.window",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 15,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "minutes",
+      "default_note": "15 دقيقة",
+      "sources": [
+        "T099",
+        "T100"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "authz.custom_roles",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "مفعل",
+      "sources": [
+        "T096",
+        "T100",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "behaviour.family_sharing",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "on_decision",
+        "always",
+        "never"
+      ],
+      "default": "on_decision",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "بقرار المشاركة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "behaviour.thresholds",
+      "kind": "preference",
+      "value_type": "json",
+      "default": null,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "بحسب المدرسة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "calendar.feeds",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "مفعل",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "channels.email",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "مفعل",
+      "sources": [
+        "T101"
+      ],
+      "family": "channels.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "channels.push",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "`R2`",
+      "sources": [
+        "T101"
+      ],
+      "family": "channels.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "channels.sms",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل حتى تسجيل المرسل",
+      "sources": [
+        "T101"
+      ],
+      "family": "channels.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "channels.sms.marketing",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "**معطل**",
+      "sources": [
+        "T139"
+      ],
+      "family": "channels.<name>.marketing",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "client.mobile",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "`R2`",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "commercial.packages",
+      "kind": "ceiling",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "intersection",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T139"
+      ]
+    },
+    {
+      "key": "compliance.consent.uae",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "max",
+      "owner_layer": "country",
+      "default_note": "مفعل",
+      "sources": [
+        "T139"
+      ],
+      "family": "compliance.consent.<market>",
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "curriculum.profile",
+      "kind": "ceiling",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "intersection",
+      "owner_layer": "country",
+      "default_note": "لكل فرع",
+      "sources": [
+        "T096",
+        "T098",
+        "T099",
+        "T108",
+        "TRACEABILITY"
+      ]
+    },
+    {
+      "key": "einvoice.mode.b2c",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "off",
+        "reporting",
+        "clearance"
+      ],
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`UAE`: معطل؛ `KSA`: إبلاغ",
+      "sources": [
+        "T099",
+        "T101",
+        "T139"
+      ]
+    },
+    {
+      "key": "einvoice.provider",
+      "kind": "entitlement",
+      "value_type": "enum",
+      "enum": [
+        "asp",
+        "direct"
+      ],
+      "default": "asp",
+      "merge": "override",
+      "owner_layer": "tenant",
+      "default_note": "`asp` (يضبط لكل مستأجر)",
+      "sources": [
+        "T097",
+        "T101"
+      ]
+    },
+    {
+      "key": "exchange.esis",
+      "kind": "entitlement",
+      "value_type": "enum",
+      "enum": [
+        "off",
+        "files",
+        "api"
+      ],
+      "default": "files",
+      "merge": "override",
+      "owner_layer": "tenant",
+      "default_note": "`files` (`UAE`)",
+      "sources": [
+        "T101"
+      ],
+      "family": "exchange.<authority>"
+    },
+    {
+      "key": "exchange.noor.mode",
+      "kind": "entitlement",
+      "value_type": "enum",
+      "enum": [
+        "off",
+        "files",
+        "api"
+      ],
+      "default": "files",
+      "merge": "override",
+      "owner_layer": "tenant",
+      "default_note": "`files` (`KSA`)",
+      "sources": [
+        "T097",
+        "T099",
+        "T101",
+        "T139"
+      ]
+    },
+    {
+      "key": "family.contract.required",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "max",
+      "owner_layer": "country",
+      "default_note": "أبوظبي: مفعل",
+      "sources": [
+        "T099"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "family.contract.signature_level",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "e_consent",
+        "e_signature",
+        "qualified_signature"
+      ],
+      "default": "e_consent",
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "موافقة إلكترونية",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "family.device_mode",
+      "kind": "preference",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "مفعل (النواة): تبديل سريع بين الأبناء برمز لكل طفل وعزل التخزين",
+      "sources": [
+        "T139",
+        "DEC-056"
+      ],
+      "decision": "DEC-056"
+    },
+    {
+      "key": "family.guardianship",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "مفعل (نواة)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "family.messaging.guardian_visibility",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "معطل",
+      "sources": [
+        "T100"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "family.messaging.safeguarding_review",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "max",
+      "owner_layer": "country",
+      "default_note": "مفعل بسياسة معلنة",
+      "sources": [
+        "T099"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "family.unified_view",
+      "kind": "preference",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "مفعل",
+      "sources": [
+        "T095",
+        "T096",
+        "TRACEABILITY"
+      ]
+    },
+    {
+      "key": "finance.allocation.order",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "oldest_due_first",
+        "proportional"
+      ],
+      "default": "oldest_due_first",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "الأقدم استحقاقاً أولاً",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "finance.bank_transfer_proof",
+      "kind": "ceiling",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "معطل؛ مفعل في ملفي السودان مع مطابقة كشف الحساب",
+      "sources": [
+        "T139",
+        "DEC-056"
+      ],
+      "decision": "DEC-056",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "finance.discount.cap",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 50,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "percent",
+      "default_note": "50% من البند",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "finance.discount.sibling_order",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "highest_fee_first",
+        "lowest_fee_first"
+      ],
+      "default": "highest_fee_first",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "الأعلى رسوماً أولاً",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "finance.discount.stacking",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "sequential",
+        "additive",
+        "best_only"
+      ],
+      "default": "sequential",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "تتابعي",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "finance.invoicing.mode",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "on_plan_start",
+        "per_instalment"
+      ],
+      "default": "on_plan_start",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "فاتورة عند بدء الخطة بجدول استحقاق",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "finance.late_fee",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "**معطل**",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "finance.multi_currency",
+      "kind": "ceiling",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "معطل؛ مفعل في ملفي السودان بجدول أسعار المدرسة",
+      "sources": [
+        "T139",
+        "DEC-056"
+      ],
+      "decision": "DEC-056",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "finance.proration.unit",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "day",
+        "week",
+        "month"
+      ],
+      "default": "month",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "شهر",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "finance.refund_policy",
+      "kind": "ceiling",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "سياسة المدرسة تحت حد الجهة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "grading.mastery.method",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "most_recent",
+        "highest",
+        "mean",
+        "decaying_average"
+      ],
+      "default": "most_recent",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "الأحدث",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "grading.missing.policy",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "show_missing_not_counted",
+        "count_as_zero"
+      ],
+      "default": "show_missing_not_counted",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "يظهر ناقصاً ولا يحسب",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "grading.scheme",
+      "kind": "preference",
+      "value_type": "json",
+      "default": null,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "بحسب المنهج",
+      "sources": [
+        "T096",
+        "T098",
+        "TRACEABILITY"
+      ]
+    },
+    {
+      "key": "health.guardian_notify",
+      "kind": "preference",
+      "value_type": "enum",
+      "enum": [
+        "immediate_for_emergency",
+        "daily_digest"
+      ],
+      "default": "immediate_for_emergency",
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "فوري للطارئ",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "hosting.cross_region_dr",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "**معطل**",
+      "sources": [
+        "T139"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "identity.name.required_scripts",
+      "kind": "compliance",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "union",
+      "owner_layer": "country",
+      "default_note": "`KSA`: العربي إلزامي؛ `UAE`: أحدهما",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "integration.lti",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "integration.meetings",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T096",
+        "T098",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "integration.oneroster",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "locale.calendars",
+      "kind": "preference",
+      "value_type": "string_list",
+      "default": [
+        "gregorian"
+      ],
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "من الملف",
+      "sources": [
+        "T098",
+        "T139"
+      ]
+    },
+    {
+      "key": "market.code",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "UAE",
+        "KSA",
+        "SD"
+      ],
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`UAE` / `KSA` / `SD`",
+      "sources": [
+        "T139"
+      ]
+    },
+    {
+      "key": "module.admissions",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.behaviour",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.finance",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T095",
+        "T096",
+        "T139",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.formative",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "T098",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.forms",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.planning",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "T098",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.quiz",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "T098",
+        "T101",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.timetable",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "module.transport",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "بحسب الباقة (`T139` §7)",
+      "sources": [
+        "T096",
+        "TRACEABILITY"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "notify.quiet_hours",
+      "kind": "preference",
+      "value_type": "json",
+      "default": {
+        "from": "20:00",
+        "to": "07:00"
+      },
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "20:00–07:00 بتوقيت الفرع",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "offline.staff_write",
+      "kind": "ceiling",
+      "value_type": "boolean",
+      "default": true,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "مفعل في النواة؛ أي طبقة أدنى تستطيع تعطيله فقط (TADR-13)",
+      "sources": [
+        "T139",
+        "DEC-056",
+        "TADR-13"
+      ],
+      "decision": "DEC-056",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "payments.bank_reconciliation",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "payments.fee_announcement_lead_days",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": null,
+      "merge": "max",
+      "owner_layer": "country",
+      "unit": "days",
+      "default_note": "`KSA`: 180",
+      "sources": [
+        "T099"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "payments.fee_change_approval",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "بحسب الجهة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "payments.pdc.reminder_days",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": 3,
+      "merge": "locked",
+      "owner_layer": "country",
+      "unit": "days",
+      "default_note": "3",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "payments.provider.direct_debit",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "family": "payments.provider.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "payments.provider.installments",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل",
+      "sources": [
+        "T101"
+      ],
+      "family": "payments.provider.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "payments.provider.sadad",
+      "kind": "entitlement",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "tenant",
+      "default_note": "معطل حتى العقد",
+      "sources": [
+        "T101"
+      ],
+      "family": "payments.provider.<name>",
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "payments.rails",
+      "kind": "compliance",
+      "value_type": "string_list",
+      "default": null,
+      "merge": "intersection",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T139"
+      ]
+    },
+    {
+      "key": "privacy.breach.authority_hours",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": null,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "hours",
+      "default_note": "`KSA`: 72",
+      "sources": [
+        "T099",
+        "T139"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "privacy.dsr.clock_pause_on_verification",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "`false`",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "privacy.dsr.deadline",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": 30,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "days",
+      "default_note": "30 يوماً",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "privacy.enhanced_consent_age",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": null,
+      "merge": "max",
+      "owner_layer": "country",
+      "unit": "years",
+      "default_note": "`UAE`: 13",
+      "sources": [
+        "T099"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "privacy.majority_age",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": 18,
+      "merge": "max",
+      "owner_layer": "country",
+      "unit": "years",
+      "default_note": "18",
+      "sources": [
+        "T098",
+        "T099",
+        "T100"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "registry.age_grade.warning_band",
+      "kind": "preference",
+      "value_type": "integer",
+      "default": 1,
+      "merge": "override",
+      "owner_layer": "school",
+      "unit": "years",
+      "default_note": "± سنة",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "registry.coguardian.contact_visibility",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "hidden",
+        "visible"
+      ],
+      "default": "hidden",
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`hidden`",
+      "sources": [
+        "T099"
+      ]
+    },
+    {
+      "key": "registry.student.min_guardians",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": 1,
+      "merge": "max",
+      "owner_layer": "country",
+      "unit": "count",
+      "default_note": "1",
+      "sources": [
+        "T099"
+      ],
+      "direction": "higher_is_stricter"
+    },
+    {
+      "key": "safeguarding.referral_deadline",
+      "kind": "compliance",
+      "value_type": "integer",
+      "default": null,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "hours",
+      "default_note": "من الملف",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "sync.reverse_path",
+      "kind": "ops",
+      "value_type": "enum",
+      "enum": [
+        "off",
+        "on"
+      ],
+      "default": "off",
+      "merge": "locked",
+      "owner_layer": "platform",
+      "default_note": "off — لا يُفعَّل إلا بقرار مستقل",
+      "sources": [
+        "TADR-13"
+      ],
+      "decision": "TADR-13"
+    },
+    {
+      "key": "tax.education.citizen_relief",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`KSA`: من الملف",
+      "sources": [
+        "T099",
+        "T139"
+      ]
+    },
+    {
+      "key": "tax.education.tuition.rate",
+      "kind": "compliance",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "من الملف",
+      "sources": [
+        "T139"
+      ]
+    },
+    {
+      "key": "tenant.region",
+      "kind": "ops",
+      "value_type": "json",
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "platform",
+      "default_note": "بحسب العقد",
+      "sources": [
+        "T095",
+        "T096",
+        "TRACEABILITY"
+      ]
+    },
+    {
+      "key": "transport.tracking",
+      "kind": "compliance",
+      "value_type": "boolean",
+      "default": false,
+      "merge": "min",
+      "owner_layer": "country",
+      "default_note": "**معطل**",
+      "sources": [
+        "T099",
+        "T100"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "trust.guardian.assurance.consent",
+      "kind": "compliance",
+      "value_type": "enum",
+      "enum": [
+        "GAL-1",
+        "GAL-2",
+        "GAL-3"
+      ],
+      "default": null,
+      "merge": "locked",
+      "owner_layer": "country",
+      "default_note": "`KSA`: `GAL-2`",
+      "sources": [
+        "T099"
+      ],
+      "family": "trust.guardian.assurance.<operation>"
+    },
+    {
+      "key": "trust.support_access.max_hours",
+      "kind": "ceiling",
+      "value_type": "integer",
+      "default": 72,
+      "merge": "min",
+      "owner_layer": "country",
+      "unit": "hours",
+      "default_note": "72",
+      "sources": [
+        "T099"
+      ],
+      "direction": "lower_is_stricter"
+    },
+    {
+      "key": "ui.widgets",
+      "kind": "preference",
+      "value_type": "json",
+      "default": null,
+      "merge": "override",
+      "owner_layer": "school",
+      "default_note": "بحسب قالب الدور",
+      "sources": [
+        "T096",
+        "T109",
+        "TRACEABILITY"
+      ]
+    }
+  ]
+}

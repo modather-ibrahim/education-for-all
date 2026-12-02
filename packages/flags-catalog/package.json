@@ -4,11 +4,27 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": { "@pc/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    ".": {
+      "@pc/source": "./src/index.ts",
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
-  }
+    "test": "vitest run",
+    "check": "tsx src/cli.ts check",
+    "docs": "tsx src/cli.ts docs"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  },
+  "files": [
+    "dist",
+    "catalog"
+  ]
 }

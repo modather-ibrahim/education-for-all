@@ -1,0 +1,14 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "UK",
+  "axis": "curriculum",
+  "version": "2026.12.0",
+  "effective_from": "2026-09-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "المنهج البريطاني", "en": "British curriculum" },
+  "meta": { "structure": "KS1-KS5", "terms": 3 },
+  "values": {
+    "academic.ranking": { "value": false, "basis": "DESIGN" },
+    "grading.scheme": { "value": { "scale": "letter", "levels": ["A*", "A", "B", "C", "D", "E", "U"] }, "basis": "ASSUMPTION" }
+  }
+}

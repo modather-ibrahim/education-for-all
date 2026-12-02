@@ -1,0 +1,14 @@
+{
+  "$schema": "../profile.schema.json",
+  "id": "KSA-NATIONAL",
+  "axis": "curriculum",
+  "version": "2026.12.0",
+  "effective_from": "2026-08-01",
+  "status": "synthetic-demo",
+  "name": { "ar": "المنهج الوطني السعودي", "en": "Saudi national curriculum" },
+  "meta": { "template": "KSA-NATIONAL", "source": "T139 §5" },
+  "values": {
+    "locale.calendars": { "value": ["hijri", "gregorian"], "basis": "RESEARCHED", "note": "هجري أولاً" },
+    "academic.ranking": { "value": false, "basis": "DESIGN" }
+  }
+}
