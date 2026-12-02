@@ -68,7 +68,7 @@ export class PlaywrightPdfRenderer implements DocumentRendererPort {
         });
         const page = await context.newPage();
         await page.setContent(request.html, { waitUntil: 'load' });
-        await page.evaluate(() => document.fonts.ready).catch(() => undefined);
+        await page.evaluate('document.fonts.ready.then(() => true)').catch(() => undefined);
         const pdf = await page.pdf({ format: 'A4', printBackground: true, margin: { top: '18mm', bottom: '18mm', left: '16mm', right: '16mm' } });
         this.#rendered += 1;
         return new Uint8Array(pdf);

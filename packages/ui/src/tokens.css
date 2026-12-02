@@ -1,0 +1,10 @@
+/* Design tokens (T108 §2): one source, consumed by Tailwind v4 @theme in the web app. */
+@theme {
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-naskh: 'Noto Naskh Arabic', serif;
+  --color-ink: #1b2a3a;
+  --color-brand: #1f5e7a;
+  --color-brand-soft: #e6f0f4;
+  --color-warn: #8a3b12;
+  --radius-card: 0.75rem;
+}
