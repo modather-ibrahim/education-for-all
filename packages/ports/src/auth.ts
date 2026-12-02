@@ -5,6 +5,8 @@ export interface AuthSession {
   readonly sessionId: string;
   readonly email: string;
   readonly expiresAt: Date;
+  readonly mfaVerified?: boolean;
+  readonly stepUpVerifiedAt?: Date;
 }
 
 /**

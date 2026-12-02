@@ -114,7 +114,6 @@ export const DocumentStatusSchema = z
 export const AuthzExplainRequestSchema = z
   .object({
     targetUserId: z.string().min(1),
-    targetRoleTemplates: z.array(z.string()).min(1).default(['RT-02']),
     resourceType: z.string().min(1),
     resourceId: z.string().optional(),
     action: z.string().min(1),

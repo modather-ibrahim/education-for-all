@@ -1,19 +1,16 @@
 import { sql, runOperation } from '@pc/db';
-import { BadRequestException, Body, Controller, Get, Headers, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiCookieAuth, ApiHeader, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { catalogKeys } from '@pc/flags-catalog';
 import { effectiveSettings, isCountryCode, isCurriculumCode } from '@pc/profiles';
 import { isUuid, newId } from '@pc/ports';
 import { RequirePermission } from '../auth/authz.decorator.js';
-import { AuthzGuard } from '../auth/authz.guard.js';
-import { SessionGuard } from '../auth/session.guard.js';
 import { CreateSchoolDto, EffectiveSettingsDto, SchoolDto } from '../dto.js';
 import { TenantContext } from '../infra/tenant-context.js';
 
 @ApiTags('schools')
 @ApiCookieAuth()
-@UseGuards(SessionGuard, AuthzGuard)
 @Controller({ path: 'schools', version: '1' })
 export class SchoolsController {
   constructor(@Inject(TenantContext) private readonly tenant: TenantContext) {}
@@ -43,7 +40,7 @@ export class SchoolsController {
 
   /** Effective settings with their reasons (the "why?" view, T139 §1.1). */
   @Get(':id/settings/effective')
-  @RequirePermission('config.settings.view')
+  @RequirePermission('config.settings.view', { scopeParam: 'id' })
   @ApiQuery({ name: 'keys', required: false, description: 'Comma-separated keys; all catalog keys when omitted' })
   @ZodResponse({ type: EffectiveSettingsDto })
   async effective(@Param('id', new ParseUUIDPipe()) schoolId: string, @Query('keys') keys?: string) {

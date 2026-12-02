@@ -53,19 +53,6 @@ const EXPECTED_TEMPLATE_IDS: readonly RoleTemplateId[] = [
   'RT-O1',
 ];
 
-const NO_VAULT_TEMPLATE_IDS: readonly RoleTemplateId[] = [
-  'RT-01',
-  'RT-02',
-  'RT-03',
-  'RT-04',
-  'RT-05',
-  'RT-06',
-  'RT-08',
-  'RT-15',
-  'RT-21',
-  'RT-22',
-];
-
 const TENANT_A = 'tenant-a';
 const TENANT_B = 'tenant-b';
 const NOW = new Date('2026-12-01T10:00:00Z');
@@ -208,11 +195,28 @@ function desiredResourceState(permission: PermissionDefinition): 'draft' | 'publ
   return 'published';
 }
 
+function broaderScopeNodeFor(scope: ScopeCode): ScopeNode {
+  switch (scope) {
+    case 'C':
+      return { tenantId: TENANT_A };
+    case 'P':
+      return { tenantId: TENANT_A, campusId: 'campus-1' };
+    case 'L':
+      return { tenantId: TENANT_A, campusId: 'campus-1', phaseId: 'phase-1' };
+    case 'D':
+      return { tenantId: TENANT_A, campusId: 'campus-1', phaseId: 'phase-1', levelId: 'level-1' };
+    case 'S':
+      return { tenantId: TENANT_A, campusId: 'campus-1', phaseId: 'phase-1', levelId: 'level-1', departmentId: 'dept-1' };
+    default:
+      return { tenantId: TENANT_A };
+  }
+}
+
 function buildMatrixRequest(
   template: RoleTemplateDefinition,
   permission: PermissionDefinition,
   scope: ScopeCode,
-  mode: 'in_scope' | 'sibling_scope' | 'cross_tenant',
+  mode: 'in_scope' | 'sibling_scope' | 'broader_scope' | 'cross_tenant',
 ): AuthzRequest {
   const userId = scope === 'O' ? 'student-1' : `user-${template.id.toLowerCase()}`;
   const subjectTenant = template.id === 'RT-P1' && mode !== 'cross_tenant' ? TENANT_A : TENANT_A;
@@ -222,7 +226,9 @@ function buildMatrixRequest(
       ? CROSS_TENANT_SCOPE_NODE
       : mode === 'sibling_scope'
         ? SIBLING_SCOPE_NODE
-        : IN_SCOPE_NODE;
+        : mode === 'broader_scope'
+          ? broaderScopeNodeFor(scope)
+          : IN_SCOPE_NODE;
 
   const targetId = scopeTargetIdFor(scope, userId, permission.module);
 
@@ -385,6 +391,15 @@ describe('T100 §6-§7 Closed Catalog & 267 x 30 Matrix', () => {
             ).toBe(false);
           }
 
+          if (['C', 'P', 'L', 'D', 'S'].includes(grant.scope)) {
+            const broaderReq = buildMatrixRequest(template, permission, grant.scope, 'broader_scope');
+            const broaderRes = evaluate(broaderReq);
+            expect(
+              broaderRes.allowed,
+              `Expected DENY on broader scope for ${template.id} on ${permission.id} (${grant.scope})`,
+            ).toBe(false);
+          }
+
           const crossTenantReq = buildMatrixRequest(
             template,
             permission,
@@ -414,61 +429,72 @@ describe('T100 §6-§7 Closed Catalog & 267 x 30 Matrix', () => {
     expect(cellCount).toBe(8010);
   });
 
-  it('enforces neverGrants invariants on every role template', () => {
+  it('enforces independent T100 §7 neverGrants spec invariants on every role template (non-circular)', () => {
     expect(ROLE_TEMPLATES).toHaveLength(30);
     expect(PERMISSIONS).toHaveLength(267);
 
     const permMap = new Map(PERMISSIONS.map((p) => [p.id, p]));
 
+    // Independent spec table derived directly from T100 §7 (NOT read from template.neverGrants).
+    const SPEC_INVARIANTS: Partial<
+      Record<
+        RoleTemplateId,
+        {
+          readonly noVault?: boolean;
+          readonly noWrites?: boolean;
+          readonly platformOnly?: boolean;
+          readonly forbiddenModules?: readonly string[];
+          readonly forbiddenActions?: readonly string[];
+          readonly forbiddenPermissions?: readonly string[];
+        }
+      >
+    > = {
+      'RT-P1': { platformOnly: true, noVault: true },
+      'RT-P2': { noVault: true },
+      'RT-01': { noVault: true, forbiddenPermissions: ['finance.discount.approve', 'finance.refund.approve', 'finance.adjustment.approve'] },
+      'RT-02': { noVault: true, forbiddenPermissions: ['academic.grade.create', 'finance.discount.approve', 'finance.refund.approve', 'finance.adjustment.approve'] },
+      'RT-03': { noVault: true, forbiddenModules: ['academic', 'finance'] },
+      'RT-04': { noVault: true },
+      'RT-05': { noVault: true },
+      'RT-06': { noVault: true, forbiddenPermissions: ['academic.report_card.approve'] },
+      'RT-07': { noVault: true, forbiddenPermissions: ['academic.grade.create', 'academic.grade.amend_published'] },
+      'RT-08': { noVault: true },
+      'RT-09': { noVault: true, forbiddenActions: ['publish', 'approve'] },
+      'RT-10': { noVault: true, forbiddenPermissions: ['academic.grade.create', 'academic.grade.view', 'family.message.create'] },
+      'RT-11': { forbiddenPermissions: ['wellbeing.health.view', 'wellbeing.health.edit'] },
+      'RT-12': { noVault: true, forbiddenPermissions: ['wellbeing.health.view', 'wellbeing.safeguarding.view'] },
+      'RT-13': { forbiddenModules: ['finance'] },
+      'RT-14': { forbiddenModules: ['finance'], forbiddenPermissions: ['wellbeing.safeguarding.view', 'academic.grade.create'] },
+      'RT-15': { noVault: true, forbiddenPermissions: ['academic.grade.create', 'academic.grade.edit'] },
+      'RT-16': { noVault: true, forbiddenPermissions: ['finance.discount.approve', 'finance.refund.approve', 'finance.adjustment.approve'] },
+      'RT-17': { noVault: true, forbiddenPermissions: ['finance.discount.create', 'finance.refund.create', 'finance.adjustment.create'] },
+      'RT-18': { noVault: true, forbiddenPermissions: ['finance.refund.create', 'finance.refund.approve', 'finance.discount.create', 'finance.discount.approve'] },
+      'RT-21': { noVault: true, forbiddenPermissions: ['tenancy.identity_document.view_full'] },
+      'RT-22': { noVault: true, noWrites: true },
+      'RT-23': { noVault: true, forbiddenPermissions: ['academic.grade.view', 'academic.grade.create'] },
+      'RT-31': { noVault: true },
+      'RT-32': { noVault: true, forbiddenModules: ['academic', 'attendance', 'finance'] },
+      'RT-33': { noVault: true, forbiddenModules: ['academic', 'attendance', 'wellbeing'] },
+      'RT-O1': { noWrites: true },
+    };
+
     for (const template of ROLE_TEMPLATES) {
+      const spec = SPEC_INVARIANTS[template.id];
       for (const grant of template.grants) {
         const perm = permMap.get(grant.permission);
         expect(perm).toBeDefined();
-        if (!perm) continue;
-
-        if (template.neverGrants.noVault) {
-          expect(perm.isVault).toBe(false);
-        }
-        if (template.neverGrants.forbiddenPermissions) {
-          expect(template.neverGrants.forbiddenPermissions).not.toContain(perm.id);
-        }
-        if (template.neverGrants.forbiddenModules) {
-          expect(template.neverGrants.forbiddenModules).not.toContain(perm.module);
-        }
-        if (template.neverGrants.forbiddenActions) {
-          expect(template.neverGrants.forbiddenActions).not.toContain(perm.action);
-        }
+        if (!perm || !spec) continue;
+        if (spec.noVault) expect(perm.isVault, `${template.id} must not grant vault ${perm.id}`).toBe(false);
+        if (spec.noWrites) expect(perm.isWrite, `${template.id} must not grant write ${perm.id}`).toBe(false);
+        if (spec.platformOnly) expect(grant.scope, `${template.id} must be PLATFORM-only`).toBe('PLATFORM');
+        if (spec.forbiddenModules) expect(spec.forbiddenModules).not.toContain(perm.module);
+        if (spec.forbiddenActions) expect(spec.forbiddenActions).not.toContain(perm.action);
+        if (spec.forbiddenPermissions) expect(spec.forbiddenPermissions).not.toContain(perm.id);
       }
     }
 
-    const rtp1 = getRoleTemplate('RT-P1');
-    expect(rtp1?.neverGrants.noTenantData).toBe(true);
-    for (const grant of rtp1?.grants ?? []) {
-      expect(grant.scope).toBe('PLATFORM');
-    }
-
-    for (const noVaultId of NO_VAULT_TEMPLATE_IDS) {
-      const tpl = getRoleTemplate(noVaultId);
-      expect(tpl).toBeDefined();
-      for (const grant of tpl?.grants ?? []) {
-        const perm = permMap.get(grant.permission);
-        expect(perm?.isVault).toBe(false);
-      }
-    }
-
-    const rt16 = getRoleTemplate('RT-16');
-    const rt16Grants = new Set((rt16?.grants ?? []).map((g) => g.permission));
-    expect(rt16Grants.has('finance.discount.approve')).toBe(false);
-    expect(rt16Grants.has('finance.refund.approve')).toBe(false);
-
-    const rt17 = getRoleTemplate('RT-17');
-    const rt17Grants = new Set((rt17?.grants ?? []).map((g) => g.permission));
-    expect(rt17Grants.has('finance.discount.create')).toBe(false);
-    expect(rt17Grants.has('finance.refund.create')).toBe(false);
-    expect(rt17Grants.has('finance.adjustment.create')).toBe(false);
-
-    const rto1 = getRoleTemplate('RT-O1');
-    expect(rto1?.isRestrictiveLayer).toBe(true);
-    expect(rto1?.grants).toHaveLength(0);
+    expect(getRoleTemplate('RT-O1')?.isRestrictiveLayer).toBe(true);
+    expect(getRoleTemplate('RT-O1')?.grants).toHaveLength(0);
+    expect(getRoleTemplate('RT-22')?.grants.every((gr) => !permMap.get(gr.permission)?.isWrite)).toBe(true);
   });
 });

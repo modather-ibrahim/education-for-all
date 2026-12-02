@@ -135,6 +135,23 @@ function matchExplicitDeny(req: AuthzRequest, perm: PermissionDefinition): Expli
       return deny;
     }
   }
+  for (const ra of subject.roleAssignments) {
+    if (ra.suspended || !withinWindow(context.now, ra.validFrom, ra.validUntil)) continue;
+    const tid = ra.templateId ?? resolveTemplateId(ra.roleId);
+    if (tid === 'RT-O1' && perm.isWrite && scopeMatchesResource(ra.scope, ra.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)) {
+      return {
+        id: ra.id,
+        tenantId: context.tenantId,
+        targetType: 'role',
+        targetId: ra.roleId,
+        patternType: 'all_writes',
+        scope: ra.scope,
+        scopeTargetId: ra.scopeTargetId,
+        reasonCode: 'RT_O1_READ_ONLY',
+        isSensitiveReason: false,
+      };
+    }
+  }
   return undefined;
 }
 
@@ -147,7 +164,7 @@ function buildFieldMask(req: AuthzRequest, perm: PermissionDefinition, matchedTe
   const academicStaff = new Set<RoleTemplateId | undefined>(['RT-04', 'RT-05', 'RT-06', 'RT-07', 'RT-08', 'RT-09', 'RT-10', 'RT-11', 'RT-12']);
   const teachingStaff = new Set<RoleTemplateId | undefined>(['RT-06', 'RT-07', 'RT-08', 'RT-09', 'RT-10']);
 
-  if (tpl !== 'RT-15' && tpl !== 'RT-21' && tpl !== 'RT-31') {
+  if (tpl !== 'RT-15' && tpl !== 'RT-31' && req.resource.ownerId !== req.subject.userId) {
     applied.add('FR-01');
     masked.add('nationalId');
     hidden.add('nationalIdFull');
@@ -216,15 +233,31 @@ interface MatchedGrant {
   readonly relationship?: RelationshipTuple;
 }
 
+function violatesNeverGrants(tpl: RoleTemplateDefinition, perm: PermissionDefinition, scope: ScopeCode): boolean {
+  const ng = tpl.neverGrants;
+  if (ng.noVault && perm.isVault) return true;
+  if (ng.noTenantData && scope !== 'PLATFORM') return true;
+  if (ng.forbiddenPermissions?.includes(perm.id)) return true;
+  if (ng.forbiddenModules?.includes(perm.module)) return true;
+  if (ng.forbiddenActions?.includes(perm.action)) return true;
+  return false;
+}
+
 function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { grant?: MatchedGrant; denyReason?: string } {
   const { subject, resource, context } = req;
+  let lastDenyReason: string | undefined;
 
-  // Emergency access grant (T100 §12.2: short-lived <= 60m, campus staff only, AZT-18)
+  // Emergency access grant (T100 §12.2: short-lived <= 60m, assigned campus duty/clinic staff only, AZT-18)
   if (perm.id === 'wellbeing.health.emergency_access') {
+    const emergencyRoles = new Set<RoleTemplateId>(['RT-02', 'RT-04', 'RT-05', 'RT-13', 'RT-14']);
     const isEligibleStaff = subject.roleAssignments.some((ra) => {
       if (ra.suspended || !withinWindow(context.now, ra.validFrom, ra.validUntil)) return false;
       const tid = ra.templateId ?? resolveTemplateId(ra.roleId);
-      return tid !== undefined && !['RT-P1', 'RT-P2', 'RT-30', 'RT-31', 'RT-32', 'RT-33', 'RT-O1'].includes(tid);
+      return (
+        tid !== undefined &&
+        emergencyRoles.has(tid) &&
+        scopeMatchesResource(ra.scope, ra.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)
+      );
     });
     const maxEmergencyMs = 60 * 60_000;
     const emg = isEligibleStaff
@@ -250,11 +283,21 @@ function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { gra
       const sg = subject.supportGrant;
       const maxMs = (context.supportGrantMaxHours ?? 72) * 3600_000;
       if (!sg || sg.revoked || sg.tenantId !== context.tenantId || !sg.approvedBySchoolAdmin || sg.validUntil.getTime() < context.now.getTime() || sg.validUntil.getTime() - context.now.getTime() > maxMs || !sg.modules.includes(perm.module) || perm.isVault) {
-        return { denyReason: 'SUPPORT_ACCESS_DENIED' };
+        lastDenyReason = 'SUPPORT_ACCESS_DENIED';
+        continue;
       }
       if (tpl?.grants.some((gr) => gr.permission === perm.id) && scopeMatchesResource(ra.scope, ra.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)) {
         return { grant: { source: 'support', id: sg.id, scope: ra.scope, targetId: ra.scopeTargetId, template: tpl } };
       }
+      continue;
+    }
+
+    if (tpl && violatesNeverGrants(tpl, perm, ra.scope)) {
+      lastDenyReason = 'NEVER_GRANTS_INVARIANT';
+      continue;
+    }
+    if (!tpl && perm.isVault) {
+      lastDenyReason = 'NEVER_GRANTS_INVARIANT';
       continue;
     }
 
@@ -279,7 +322,20 @@ function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { gra
   for (const del of subject.delegations ?? []) {
     if (del.revoked || del.delegateId !== subject.userId || !withinWindow(context.now, del.validFrom, del.validUntil)) continue;
     if (!del.permissions.includes(perm.id)) continue;
-    if (!del.delegatorHasPermissions || del.isReDelegation || perm.isVault) return { denyReason: 'DELEGATION_POLICY_VIOLATION' };
+    if (!del.delegatorHasPermissions || del.isReDelegation || perm.isVault) {
+      lastDenyReason = 'DELEGATION_POLICY_VIOLATION';
+      continue;
+    }
+    if (perm.module === 'finance' && perm.action === 'approve') {
+      const hasApproverRole = subject.roleAssignments.some((ra) => {
+        if (ra.suspended || !withinWindow(context.now, ra.validFrom, ra.validUntil)) return false;
+        return (ra.templateId ?? resolveTemplateId(ra.roleId)) === 'RT-17';
+      });
+      if (!del.delegatorHasSensitiveRole || !hasApproverRole) {
+        lastDenyReason = 'DELEGATION_POLICY_VIOLATION';
+        continue;
+      }
+    }
     if (scopeMatchesResource(del.scope, del.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)) {
       return { grant: { source: 'delegation', id: del.id, scope: del.scope, targetId: del.scopeTargetId } };
     }
@@ -293,7 +349,7 @@ function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { gra
     }
   }
 
-  return {};
+  return lastDenyReason ? { denyReason: lastDenyReason } : {};
 }
 
 function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: MatchedGrant): string | undefined {
@@ -301,7 +357,9 @@ function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: M
   if (resource.fileUrlHasDecision === false || (resource.fileUrlExpiresAt && resource.fileUrlExpiresAt.getTime() < context.now.getTime())) {
     return 'FILE_URL_INVALID_OR_EXPIRED';
   }
-  if (grant.template?.requiresMfa === 'required' && !subject.hasMfa) return 'MFA_REQUIRED';
+  if ((context.mfaRequiredForSensitiveRoles ?? true) && grant.template?.requiresMfa === 'required' && !subject.hasMfa) {
+    return 'MFA_REQUIRED';
+  }
 
   const needsStepUp =
     (perm.requiresStepUp && grant.source !== 'emergency') ||
@@ -446,11 +504,11 @@ export function evaluate(req: AuthzRequest, _options?: { readonly trace?: boolea
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'KILL_SWITCH_ACTIVE' });
     return finish(false, 403, 'KILL_SWITCH_ACTIVE', {}, perm);
   }
-  if (req.context.enabledModules && !req.context.enabledModules.includes(perm.module)) {
+  if (!req.context.enabledModules || !req.context.enabledModules.includes(perm.module)) {
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'MODULE_DISABLED' });
     return finish(false, 403, 'MODULE_DISABLED', {}, perm);
   }
-  if (req.context.entitlements && !req.context.entitlements.includes(perm.module)) {
+  if (!req.context.entitlements || !req.context.entitlements.includes(perm.module)) {
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'MODULE_NOT_ENTITLED' });
     return finish(false, 403, 'MODULE_NOT_ENTITLED', {}, perm);
   }

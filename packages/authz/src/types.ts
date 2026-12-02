@@ -278,6 +278,7 @@ export interface AuthzContext {
   readonly requestedSelfAction?: boolean;
   readonly supportGrantMaxHours?: number;
   readonly mobileExportAllowed?: boolean;
+  readonly mfaRequiredForSensitiveRoles?: boolean;
 }
 
 export interface AuthzRequest {

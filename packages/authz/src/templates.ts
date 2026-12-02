@@ -838,7 +838,6 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = Object.freeze([
         'reports.export.export',
         'ai.log.view',
       ]),
-      g('tenancy.identity_document.view_full', 'T'),
       g('wellbeing.safeguarding.create', 'C'),
     ],
     neverGrants: { noVault: true },
@@ -851,15 +850,13 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = Object.freeze([
     requiresMfa: 'required',
     grants: [
       ...many('C', [
-        'inspection.snapshot.create',
-        'inspection.evidence_pack.create',
         'attendance.report.list',
         'finance.report.list',
         'reports.list.list',
         'trust.audit.view',
       ]),
     ],
-    neverGrants: { noVault: true },
+    neverGrants: { noVault: true, forbiddenActions: [...ALL_WRITE_ACTIONS] },
   },
   {
     id: 'RT-23',

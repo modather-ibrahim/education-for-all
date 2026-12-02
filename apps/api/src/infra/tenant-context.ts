@@ -4,11 +4,24 @@ import type { Database, TenantScope, TenantTx } from '@pc/db';
 import type { TenantId, UserId } from '@pc/ports';
 import { DATABASE } from '../tokens.js';
 
+export interface MembershipRecord {
+  readonly id: string;
+  readonly role: string;
+  readonly schoolId: string | null;
+}
+
 export interface Principal {
   readonly userId: UserId;
   readonly email: string;
   readonly tenantId: TenantId;
   readonly roles: readonly string[];
+  readonly memberships: readonly MembershipRecord[];
+  readonly hasMfa: boolean;
+  readonly stepUpVerifiedAt?: Date;
+  readonly enabledModules: readonly string[];
+  readonly entitlements: readonly string[];
+  readonly killSwitches: readonly string[];
+  readonly tenantSchoolIds: readonly string[];
 }
 
 /**

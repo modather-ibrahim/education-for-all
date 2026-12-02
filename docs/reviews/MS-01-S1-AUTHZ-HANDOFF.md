@@ -17,16 +17,39 @@
 | حارس NestJS ونقاط API | `AuthzGuard` (رفض مغلق افتراضياً)، وعقود Zod + OpenAPI 3.1 لـ `/v1/authz/explain` و`/v1/authz/simulate`، وتوسيم كل المتحكمات الستة | `apps/api/src/auth/`, `apps/api/src/controllers/authz.controller.ts` |
 | حارس CI للمسارات (`FS-AZ-05` / `AZT-42`) | يفشل البناء لأي مسار بلا `@PublicRoute()` / `@AuthenticatedSelfRoute()` / `@RequirePermission()` من الكتالوج المغلق | `tools/guards/authz-routes-guard.mjs`, `package.json`, `.github/workflows/ci.yml` |
 
-## 2. نتائج الفحوص الآلية (بعد آخر تعديل)
-- `pnpm.cmd -r run typecheck`: **نجح** (`12/12` حزمة).
+## 2. نتائج الفحوص الآلية (بعد معالجة ملاحظات المراجعة الباردة)
+- `pnpm.cmd -r run build` و`pnpm.cmd -r run typecheck`: **نجح** (`12/12` حزمة).
 - `pnpm.cmd lint`: **نظيف** (صفر أخطاء، صفر تحذيرات).
-- `pnpm.cmd guard:all`: **9/9 حراس خضراء** (بما فيها `guard:openapi` و`guard:boundaries` على 157 وحدة و`guard:authz-routes` على 6 متحكمات و267 صلاحية).
-- `pnpm.cmd -r run test`: **86/86 اختبار وحدة ناجح**:
-  - `@pc/authz`: **57/57** (تشمل كل **8,010 خلية** من مصفوفة `267 × 30`، و**45 سيناريو `AZT-01..45`**، و7 اختبارات لـ `explain`/`simulateWhatIf`/`DEC-026`/`validateExplicitDeny`/`validateCustomRole`).
-  - `@pc/api` (unit): **5/5** (تشمل إثبات فشل `guard:authz-routes` على مسار غير محمي — `AZT-42`).
+- `pnpm.cmd guard:all`: **9/9 حراس خضراء** (تشمل `guard:boundaries` على **162** وحدة، و`guard:openapi`، و`guard:authz-routes` العودي على كل ملفات `.ts` غير الاختبارية مع التحقق من تسجيل `SessionGuard` و`AuthzGuard` كحارسين عامَّين `APP_GUARD` و`RoutePolicyVerifier`).
+- `pnpm.cmd -r run test`: **94/94 اختبار وحدة ناجح**:
+  - `@pc/authz`: **65/65** (تشمل كل **8,010 خلية** من مصفوفة `267 × 30`، و**45 سيناريو `AZT-01..45`**، واختبارات `SPEC_INVARIANTS` المستقلة والنطاقات الأوسع `C/P/L/D/S`، و8 اختبارات تصليب أمني في `packages/authz/test/security-hardening.test.ts`، و7 اختبارات `explain`/`simulateWhatIf`/`DEC-026`/`policy-validators`).
+  - `@pc/api` (unit): **5/5** (تشمل إثبات فشل `RoutePolicyVerifier` عند التشغيل عبر `NestFactory.create` وإثبات فشل `guard:authz-routes` على مسار متداخل `controllers/admin/` و`*.routes.ts` — `AZT-42`).
   - `@pc/flags-catalog`: **11/11**، `profiles`: **6/6**، `@pc/i18n`: **3/3**، `@pc/worker`: **4/4**.
+- `pnpm.cmd -r --workspace-concurrency=1 run test:integration` (على حاويات **Docker PostgreSQL 18** حقيقية): **44/44 اختبار تكامل ناجح**:
+  - `@pc/db`: **22/22** (`outbox-relay` 5، `numbering-operations` 8، `rls` 9).
+  - `@pc/api`: **21/21** (`api.int.test.ts` 15/15، و`authz.int.test.ts` 6/6 التي تثبت عملياً فشل المجسّات `B1` و`B2` و`B3` و`H2` و`H3` و`H4` + `simulate`).
+  - `@pc/worker`: **1/1** (`worker.int.test.ts`).
 
-## 3. ما هو مؤجّل صراحةً للشريحة التالية من `MS-01`
-- ربط `SessionGuard` بالتحقق الفعلي من **MFA (`NFR-SEC-02`)**، و**رفع التحقق (`15m`)**، و**النطاق الفرعي / جلسة BFF** (ملاحظات `MS-00` + `FS-IAM-01..03`). حالياً يمرّر `AuthzGuard` قيماً افتراضية للجلسة إلى أن تُستكمل شريحة IAM/BFF.
-- **تهيئة المستأجر (`FS-TEN-01`)**، و**`F1` لوثائق الهوية عبر الفروع**، و**وصول الدعم (`FS-TRU-06`)**، و**سلسلة بصمات التدقيق (`prev_hash`)**.
-- اختبارات التكامل على حاوية PostgreSQL لـ `POST /v1/authz/explain` و`POST /v1/authz/simulate`.
+## 3. سجل معالجة ملاحظات المراجعة الباردة — 16/16 (`B1–B5`, `H1–H4`, `M1–M5`, `L1–L2`)
+| المعرّف | المعالجة المنفّذة | الملفات المعدّلة | إثبات الاختبار |
+|---|---|---|---|
+| **B1** | إغلاق افتراضي صارم للجلسة (`mfaVerified: false`, `stepUpVerifiedAt: undefined`) وتمرير `mfaRequiredForSensitiveRoles: config.profile !== 'lan'` (وفق `TADR-13` §3) | `packages/ports/src/auth.ts`, `apps/api/src/auth/better-auth.adapter.ts`, `apps/api/src/auth/authz.guard.ts`, `packages/authz/src/engine.ts` | `apps/api/test/authz.int.test.ts`, `apps/api/test/authz.unit.test.ts` |
+| **B2** | بناء `RoleAssignment[]` حصرياً من `memberships.school_id` في DB؛ إرجاع `404` لنطاق مدرسة خارج المستأجر (`AZ-11`/`AZT-02`) و`403` لمدرسة شقيقة خارج نطاق العضو | `apps/api/src/auth/session.guard.ts`, `apps/api/src/auth/authz.guard.ts`, `apps/api/src/seed.ts`, `apps/api/src/controllers/schools.controller.ts` | `apps/api/test/authz.int.test.ts`, `apps/api/test/api.int.test.ts` |
+| **B3** | توليد منع صريح `RT_O1_READ_ONLY` (`all_writes`) داخل `matchExplicitDeny()` لأي إسناد `RT-O1` فعّال ضمن النطاق | `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts`, `apps/api/test/authz.int.test.ts` |
+| **B4** | فرض ضمانات `neverGrants` وقت التشغيل في `findMatchingGrant()` حتى على الأدوار المستنسخة و`customPermissions` وحجب الخزنة عن غير قوالبها | `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts` |
+| **B5** | تسجيل `SessionGuard` و`AuthzGuard` كحارسَين عامَّين (`APP_GUARD`)، وإضافة `RoutePolicyVerifier` عند الإقلاع، وتوسيع `authz-routes-guard.mjs` لفحص كل ملفات `.ts` عودياً | `apps/api/src/app.module.ts`, `apps/api/src/auth/route-policy.verifier.ts`, `tools/guards/authz-routes-guard.mjs` | `apps/api/test/authz.unit.test.ts` |
+| **H1** | جعل `RT-22` قراءة فقط مع `forbiddenActions: [...ALL_WRITE_ACTIONS]` واستبدال الاختبار الدائري بجدول `SPEC_INVARIANTS` مستقل من `T100` §7 | `packages/authz/src/templates.ts`, `packages/authz/test/catalog-matrix.test.ts` | `packages/authz/test/catalog-matrix.test.ts` |
+| **H2** | إزالة `targetRoleTemplates` من عقد `/v1/authz/explain`، وجلب عضويات الهدف من DB تحت RLS (`404` لغير العضو) مع MFA/step-up مغلق افتراضياً وتسجيل تدقيق للاستعلام العابر للمستخدم | `packages/contracts/src/index.ts`, `apps/api/src/controllers/authz.controller.ts`, `apps/api/openapi.json` | `apps/api/test/authz.int.test.ts` |
+| **H3** | تصحيح أذون `documents.controller.ts` إلى `reports.export.export`/`reports.list.list` و`files.controller.ts` إلى `hub.import.create` | `apps/api/src/controllers/documents.controller.ts`, `apps/api/src/controllers/files.controller.ts` | `apps/api/test/authz.int.test.ts` |
+| **H4** | إغلاق الخطوة 2 افتراضياً إذا غابت `enabledModules`/`entitlements` أو لم تشمل الوحدة، وتحميل الاستحقاقات ومفاتيح الإيقاف من PostgreSQL | `packages/authz/src/engine.ts`, `apps/api/src/auth/tenant-entitlements.ts`, `apps/api/src/auth/session.guard.ts` | `packages/authz/test/security-hardening.test.ts`, `apps/api/test/authz.int.test.ts` |
+| **M1** | إزالة `tenancy.identity_document.view_full` من `RT-21` وتطبيق `FR-01` على `RT-21` في `buildFieldMask()` | `packages/authz/src/templates.ts`, `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts` |
+| **M2** | اشتراط `delegatorHasSensitiveRole === true` مع حمل المفوَّض لقالب `RT-17` في تفويض الاعتماد المالي | `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts` |
+| **M3** | اشتراط دور فعّال ضمن `RT-02/04/05/13/14` مع تطابق النطاق `scopeMatchesResource` للوصول الطارئ | `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts` |
+| **M4** | توسيع `RoutePolicyOptions` لدعم `scopeParam` و`targetUserParam` و`resourceState` وتمريرها من `AuthzGuard` | `apps/api/src/auth/authz.decorator.ts`, `apps/api/src/auth/authz.guard.ts` | `apps/api/test/authz.unit.test.ts`, `apps/api/test/authz.int.test.ts` |
+| **M5** | إضافة اختبارات سلبية للنطاقات الأوسع (`broader_scope`) للأقسام `C/P/L/D/S` | `packages/authz/test/catalog-matrix.test.ts` | `packages/authz/test/catalog-matrix.test.ts` |
+| **L1** | متابعة فحص باقي إسنادات الدور عند فشل قيد `supportGrant` بدلاً من الرجوع المبكر | `packages/authz/src/engine.ts` | `packages/authz/test/security-hardening.test.ts` |
+| **L2** | إلزام `validUntil` وتعميم قيد `ESC-1` على أنماط `permission` و`resource` و`all_writes` في `validateExplicitDeny()` | `packages/authz/src/policy-validators.ts` | `packages/authz/test/security-hardening.test.ts` |
+
+## 4. ما هو مؤجّل صراحةً للشريحة التالية من `MS-01`
+- تم إنجاز فرض الرفض المغلق لـ MFA ورفع التحقق واختبارات التكامل على PostgreSQL لنقاط `/v1/authz/*` بالكامل في هذه المعالجة.
+- يظل مؤجلاً للشريحة التالية (`MS-01` Slice 2 — IAM/BFF): تدفقات تفعيل والتحقق من **TOTP MFA (`NFR-SEC-02`)** و**رفع التحقق (`15m`)**، وجلسة BFF والنطاق الفرعي للمستأجر، و**تهيئة المستأجر (`FS-TEN-01`)**، و**`F1` لوثائق الهوية عبر الفروع**، و**وصول الدعم (`FS-TRU-06`)**، و**سلسلة بصمات التدقيق (`prev_hash`)**.

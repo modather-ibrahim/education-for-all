@@ -1,4 +1,4 @@
-import { getPermission, isKnownPermission } from './catalog.js';
+import { PERMISSIONS, getPermission, isKnownPermission } from './catalog.js';
 import { getRoleTemplate } from './templates.js';
 import type {
   PolicyValidationResult,
@@ -9,6 +9,7 @@ import type {
 export function validateExplicitDeny(input: ValidateExplicitDenyInput): PolicyValidationResult {
   const violations: string[] = [];
   const actorSet = new Set(input.actorPermissions);
+  const isSafeguardingLead = actorSet.has('wellbeing.safeguarding.approve');
 
   if (!actorSet.has('authz.deny.create')) {
     violations.push('missing_permission:authz.deny.create');
@@ -19,11 +20,25 @@ export function validateExplicitDeny(input: ValidateExplicitDenyInput): PolicyVa
   if (input.targetIsLastAdmin) {
     violations.push('di11_cannot_lock_last_admin');
   }
+  if (!input.deny.validUntil) {
+    violations.push('missing_expiry_or_review_date');
+  }
   if (input.deny.patternType === 'permission' && input.deny.permission) {
     if (!isKnownPermission(input.deny.permission)) {
       violations.push(`unknown_permission:${input.deny.permission}`);
-    } else if (!actorSet.has(input.deny.permission)) {
+    } else if (!isSafeguardingLead && !actorSet.has(input.deny.permission)) {
       violations.push(`esc1_actor_lacks_target_permission:${input.deny.permission}`);
+    }
+  } else if (input.deny.patternType === 'resource' && input.deny.resource) {
+    const targetPerms = PERMISSIONS.filter((p) => `${p.module}.${p.resource}` === input.deny.resource);
+    if (targetPerms.length === 0) {
+      violations.push(`unknown_resource:${input.deny.resource}`);
+    } else if (!isSafeguardingLead && targetPerms.some((p) => !actorSet.has(p.id))) {
+      violations.push(`esc1_actor_lacks_resource_permissions:${input.deny.resource}`);
+    }
+  } else if (input.deny.patternType === 'all_writes') {
+    if (!isSafeguardingLead && !actorSet.has('authz.role.edit')) {
+      violations.push('esc1_actor_lacks_all_writes_authority');
     }
   }
   if (!input.deny.reasonCode.trim()) {

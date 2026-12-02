@@ -50,6 +50,8 @@ export class BetterAuthAdapter implements AuthPort {
       sessionId: result.session.id,
       email: result.user.email,
       expiresAt: new Date(result.session.expiresAt),
+      mfaVerified: false,
+      stepUpVerifiedAt: undefined,
     };
   }
 

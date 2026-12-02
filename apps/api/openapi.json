@@ -714,16 +714,6 @@
             "type": "string",
             "minLength": 1
           },
-          "targetRoleTemplates": {
-            "default": [
-              "RT-02"
-            ],
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "resourceType": {
             "type": "string",
             "minLength": 1
