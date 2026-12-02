@@ -51,7 +51,7 @@ module.exports = {
       name: 'domain-packages-stay-pure',
       comment: 'Catalog, profiles, contracts, i18n and ports carry no infrastructure (no DB, no queue, no browser).',
       severity: 'error',
-      from: { path: '^(packages/(flags-catalog|contracts|i18n|ports|ui)|profiles)/src/' },
+      from: { path: '^(packages/(flags-catalog|contracts|i18n|ports|ui|authz)|profiles)/src/' },
       to: { path: ['^packages/db/', `${NM}(pg-boss|playwright|better-auth|@nestjs)/`] },
     },
     {
