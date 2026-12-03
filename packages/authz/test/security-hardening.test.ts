@@ -32,8 +32,8 @@ function reqBase(overrides?: Partial<AuthzRequest>): AuthzRequest {
     context: {
       tenantId: TENANT_A,
       now: NOW,
-      enabledModules: ['tenancy', 'wellbeing', 'finance', 'inspection', 'authz'],
-      entitlements: ['tenancy', 'wellbeing', 'finance', 'inspection', 'authz'],
+      enabledModules: ['tenancy', 'wellbeing', 'finance', 'inspection', 'authz', 'attendance', 'academic'],
+      entitlements: ['tenancy', 'wellbeing', 'finance', 'inspection', 'authz', 'attendance', 'academic'],
       channel: 'web',
     },
     ...overrides,
@@ -261,5 +261,112 @@ describe('Cold Review Remediation Hardening (B3, B4, H1, H4, M1-M3, L1-L2)', () 
       },
     });
     expect(allWritesEsc.valid).toBe(false);
+  });
+
+  it('R2: SOD-1/3 permissions fail closed without verified creatorId, and guardian/student reads fail closed without published state', () => {
+    const base = reqBase();
+    const unverifiedCreator = reqBase({
+      action: 'attendance.excuse.approve',
+      resource: { ...base.resource, type: 'attendance.excuse', creatorId: undefined, state: 'draft' },
+    });
+    const sodRes = evaluate(unverifiedCreator);
+    expect(sodRes.allowed).toBe(false);
+    expect(sodRes.primaryReasonCode).toBe('SOD_CREATOR_UNVERIFIED');
+
+    const guardianNoState = reqBase({
+      subject: {
+        userId: 'guard-1',
+        tenantId: TENANT_A,
+        hasMfa: true,
+        roleAssignments: [{ id: 'ra-g', roleId: 'RT-30', templateId: 'RT-30', scope: 'G', scopeTargetId: 'student-1' }],
+        relationships: [
+          { kind: 'guardian_of', subjectId: 'guard-1', targetId: 'student-1', tenantId: TENANT_A, rights: ['academic_view'] },
+        ],
+      },
+      action: 'academic.report_card.view',
+      resource: { ...base.resource, type: 'academic.report_card', state: undefined },
+    });
+    const unpubRes = evaluate(guardianNoState);
+    expect(unpubRes.allowed).toBe(false);
+    expect(unpubRes.primaryReasonCode).toBe('UNPUBLISHED_RESOURCE');
+  });
+
+  it('R3: out-of-scope access to an identified resource within the same tenant returns httpStatusHint 404 (OUT_OF_SCOPE_404)', () => {
+    const base = reqBase();
+    const siblingRes = evaluate({
+      ...base,
+      action: 'tenancy.student.view',
+      resource: { ...base.resource, id: 'res-in-campus-2', scope: { tenantId: TENANT_A, campusId: 'campus-2' } },
+    });
+    expect(siblingRes.allowed).toBe(false);
+    expect(siblingRes.primaryReasonCode).toBe('OUT_OF_SCOPE_404');
+    expect(siblingRes.httpStatusHint).toBe(404);
+  });
+
+  it('Owner decision: lan allows optional TOTP for RT-02 but strictly enforces MFA for Vault roles (RT-13/RT-14)', () => {
+    const base = reqBase();
+    const lanAdminNoMfa = evaluate({
+      ...base,
+      action: 'tenancy.student.view',
+      subject: { ...base.subject, hasMfa: false },
+      context: { ...base.context, mfaRequiredForSensitiveRoles: false },
+    });
+    expect(lanAdminNoMfa.allowed).toBe(true);
+
+    const lanSafeguardingNoMfa = evaluate({
+      ...base,
+      action: 'wellbeing.safeguarding.view',
+      subject: {
+        userId: 'lead-1',
+        tenantId: TENANT_A,
+        hasMfa: false,
+        stepUpVerifiedAt: FRESH,
+        roleAssignments: [{ id: 'ra-sg', roleId: 'RT-13', templateId: 'RT-13', scope: 'C', scopeTargetId: 'campus-1' }],
+        relationships: [],
+      },
+      resource: { ...base.resource, type: 'wellbeing.safeguarding', isVault: true },
+      context: { ...base.context, purpose: 'case_review', mfaRequiredForSensitiveRoles: false },
+    });
+    expect(lanSafeguardingNoMfa.allowed).toBe(false);
+    expect(lanSafeguardingNoMfa.primaryReasonCode).toBe('MFA_REQUIRED');
+
+    const lanClinicStudentViewNoMfa = evaluate({
+      ...base,
+      action: 'tenancy.student.view',
+      subject: {
+        userId: 'nurse-1',
+        tenantId: TENANT_A,
+        hasMfa: false,
+        stepUpVerifiedAt: FRESH,
+        roleAssignments: [{ id: 'ra-cl', roleId: 'RT-14', templateId: 'RT-14', scope: 'C', scopeTargetId: 'campus-1' }],
+        relationships: [],
+      },
+      context: { ...base.context, mfaRequiredForSensitiveRoles: false },
+    });
+    expect(lanClinicStudentViewNoMfa.allowed).toBe(false);
+    expect(lanClinicStudentViewNoMfa.primaryReasonCode).toBe('MFA_REQUIRED');
+
+    const categoryDrivenMfa = evaluate({
+      ...base,
+      action: 'tenancy.student.view',
+      subject: {
+        userId: 'transport-1',
+        tenantId: TENANT_A,
+        hasMfa: false,
+        roleAssignments: [{ id: 'ra-19', roleId: 'RT-19', templateId: 'RT-19', scope: 'C', scopeTargetId: 'campus-1' }],
+        relationships: [],
+      },
+      context: { ...base.context, mfaRequiredForSensitiveRoles: true, mfaRequiredRoleCategories: ['administration'] },
+    });
+    expect(categoryDrivenMfa.allowed).toBe(true);
+
+    const adminCategoryMfa = evaluate({
+      ...base,
+      action: 'tenancy.student.view',
+      subject: { ...base.subject, hasMfa: false },
+      context: { ...base.context, mfaRequiredForSensitiveRoles: true, mfaRequiredRoleCategories: ['administration'] },
+    });
+    expect(adminCategoryMfa.allowed).toBe(false);
+    expect(adminCategoryMfa.primaryReasonCode).toBe('MFA_REQUIRED');
   });
 });

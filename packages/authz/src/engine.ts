@@ -20,6 +20,26 @@ import {
 const HIER_RANK: Readonly<Record<HierarchicalScope, number>> = { T: 0, C: 1, P: 2, L: 3, D: 4, S: 5 };
 const isHierarchical = (s: ScopeCode): s is HierarchicalScope => HIERARCHICAL_SCOPES.includes(s as HierarchicalScope);
 
+const MFA_CATEGORY_TEMPLATES: Readonly<Record<string, ReadonlySet<RoleTemplateId>>> = {
+  administration: new Set<RoleTemplateId>(['RT-P1', 'RT-P2', 'RT-01', 'RT-02', 'RT-03', 'RT-04', 'RT-05', 'RT-15', 'RT-21', 'RT-22']),
+  finance: new Set<RoleTemplateId>(['RT-16', 'RT-17']),
+  safeguarding: new Set<RoleTemplateId>(['RT-13']),
+  clinic: new Set<RoleTemplateId>(['RT-14']),
+};
+
+function isMfaRequiredForGrant(req: AuthzRequest, perm: PermissionDefinition, grant: MatchedGrant): boolean {
+  const tplId = grant.template?.id;
+  // Owner-confirmed policy (TADR-13 + Vault): Vault roles (RT-13, RT-14) and Vault access always require MFA, even in lan.
+  if (tplId === 'RT-13' || tplId === 'RT-14' || perm.isVault || req.resource.isVault) return true;
+  if (req.context.mfaRequiredForSensitiveRoles === false) return false;
+  if (grant.template?.requiresMfa === 'required') return true;
+  const cats = req.context.mfaRequiredRoleCategories;
+  if (tplId && cats && cats.length > 0) {
+    return cats.some((cat) => MFA_CATEGORY_TEMPLATES[cat]?.has(tplId));
+  }
+  return false;
+}
+
 function withinWindow(now: Date, from?: Date, until?: Date): boolean {
   if (from && now.getTime() < from.getTime()) return false;
   if (until && now.getTime() > until.getTime()) return false;
@@ -246,6 +266,7 @@ function violatesNeverGrants(tpl: RoleTemplateDefinition, perm: PermissionDefini
 function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { grant?: MatchedGrant; denyReason?: string } {
   const { subject, resource, context } = req;
   let lastDenyReason: string | undefined;
+  let outOfScopeMatch = false;
 
   // Emergency access grant (T100 §12.2: short-lived <= 60m, assigned campus duty/clinic staff only, AZT-18)
   if (perm.id === 'wellbeing.health.emergency_access') {
@@ -311,7 +332,10 @@ function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { gra
       ra.scope === grantScope ||
       (isHierarchical(ra.scope) && isHierarchical(grantScope) && HIER_RANK[ra.scope] <= HIER_RANK[grantScope] && !perm.isVault);
     if (!scopeCompatible) continue;
-    if (!scopeMatchesResource(ra.scope, ra.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)) continue;
+    if (!scopeMatchesResource(ra.scope, ra.scopeTargetId, resource.scope, subject.userId, resource.ownerId, resource.studentId)) {
+      outOfScopeMatch = true;
+      continue;
+    }
 
     const rel = findMatchingRelationship(req, grantScope, perm, tplId);
     if (!rel.ok) continue;
@@ -349,7 +373,9 @@ function findMatchingGrant(req: AuthzRequest, perm: PermissionDefinition): { gra
     }
   }
 
-  return lastDenyReason ? { denyReason: lastDenyReason } : {};
+  if (lastDenyReason) return { denyReason: lastDenyReason };
+  if (outOfScopeMatch && resource.id) return { denyReason: 'OUT_OF_SCOPE_404' };
+  return {};
 }
 
 function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: MatchedGrant): string | undefined {
@@ -357,7 +383,7 @@ function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: M
   if (resource.fileUrlHasDecision === false || (resource.fileUrlExpiresAt && resource.fileUrlExpiresAt.getTime() < context.now.getTime())) {
     return 'FILE_URL_INVALID_OR_EXPIRED';
   }
-  if ((context.mfaRequiredForSensitiveRoles ?? true) && grant.template?.requiresMfa === 'required' && !subject.hasMfa) {
+  if (isMfaRequiredForGrant(req, perm, grant) && !subject.hasMfa) {
     return 'MFA_REQUIRED';
   }
 
@@ -383,7 +409,7 @@ function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: M
   if (resource.state === 'closed' && perm.isWrite) return 'ACADEMIC_YEAR_CLOSED';
 
   const tplId = grant.template?.id;
-  if ((tplId === 'RT-30' || tplId === 'RT-31') && resource.state === 'draft' && (perm.id === 'academic.grade.view' || perm.id === 'academic.report_card.view' || perm.id === 'academic.content.view')) {
+  if ((tplId === 'RT-30' || tplId === 'RT-31') && resource.state !== 'published' && (perm.id === 'academic.grade.view' || perm.id === 'academic.report_card.view' || perm.id === 'academic.content.view')) {
     return 'UNPUBLISHED_RESOURCE';
   }
   if (resource.type === 'academic.report_card' && resource.holdActive && (tplId === 'RT-30' || tplId === 'RT-31')) {
@@ -414,7 +440,10 @@ function checkConditions(req: AuthzRequest, perm: PermissionDefinition, grant: M
     return 'UNDERAGE_STUDENT_MESSAGING';
   }
   if (context.channel === 'mobile' && perm.action === 'export' && !context.mobileExportAllowed) return 'MOBILE_EXPORT_DISABLED';
-  if ((perm.sodRules.includes('SOD-1') || perm.sodRules.includes('SOD-3')) && resource.creatorId === subject.userId) return 'SOD_SELF_APPROVAL_DENIED';
+  if (perm.sodRules.includes('SOD-1') || perm.sodRules.includes('SOD-3')) {
+    if (!resource.creatorId) return 'SOD_CREATOR_UNVERIFIED';
+    if (resource.creatorId === subject.userId) return 'SOD_SELF_APPROVAL_DENIED';
+  }
   if (perm.sodRules.includes('SOD-3') && context.conflictingStudentId && context.conflictingStudentId === resource.studentId) return 'SOD_CONFLICT_OF_INTEREST';
   if (['authz.assignment.assign', 'authz.assignment.archive', 'authz.deny.create', 'authz.deny.archive', 'iam.account.suspend', 'iam.account.reset_mfa'].includes(perm.id) && (context.requestedSelfAction || context.targetUserId === subject.userId)) {
     return 'SELF_PRIVILEGE_MODIFICATION_DENIED';
@@ -530,8 +559,9 @@ export function evaluate(req: AuthzRequest, _options?: { readonly trace?: boolea
   const { grant, denyReason } = findMatchingGrant(req, perm);
   if (!grant) {
     const code = denyReason ?? 'DEFAULT_DENY_NO_GRANT';
+    const hint: 403 | 404 = code === 'OUT_OF_SCOPE_404' ? 404 : 403;
     steps.push({ step: 4, name: 'grant_resolution', passed: false, reasonCode: code });
-    return finish(false, 403, code, {}, perm);
+    return finish(false, hint, code, {}, perm);
   }
   steps.push({ step: 4, name: 'grant_resolution', passed: true, reasonCode: 'GRANT_MATCHED', detail: grant.id });
 

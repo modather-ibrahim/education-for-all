@@ -6,6 +6,7 @@ export interface TenantPolicyContext {
   readonly enabledModules: readonly string[];
   readonly entitlements: readonly string[];
   readonly killSwitches: readonly string[];
+  readonly mfaRequiredRoleCategories: readonly string[];
 }
 
 const CORE_MODULES = [
@@ -22,21 +23,23 @@ const CORE_MODULES = [
   'attendance',
   'family',
   'govx',
-  'inspection',
-  'wellbeing',
   'hub',
-  'ai',
 ] as const;
 
 const GATED_MODULES: readonly { readonly module: string; readonly flagKey: string }[] = [
   { module: 'admissions', flagKey: 'module.admissions' },
   { module: 'finance', flagKey: 'module.finance' },
   { module: 'transport', flagKey: 'module.transport' },
+  { module: 'wellbeing', flagKey: 'module.behaviour' },
+  { module: 'ai', flagKey: 'ai.platform.enabled' },
 ];
 
+const DEFAULT_MFA_CATEGORIES = ['administration', 'finance', 'safeguarding', 'clinic'] as const;
+
 /**
- * Loads tenant entitlements and active kill switches inside the current tenant transaction (`H4`).
- * Fails closed: only modules enabled by country+tenant profile and not killed are active.
+ * Loads tenant entitlements, active kill switches, and MFA compliance categories inside the current
+ * tenant transaction (`H4`). Fails closed: gated modules (finance, admissions, transport, wellbeing, ai,
+ * inspection) require explicit country/tenant enablement and zero active kill switches.
  */
 export async function loadTenantPolicyContext(tx: TenantTx): Promise<TenantPolicyContext> {
   const countryRow = (await tx.execute<{ country_profile: string }>(sql`select country_profile from core_tenancy.tenants`)).rows[0];
@@ -67,9 +70,22 @@ export async function loadTenantPolicyContext(tx: TenantTx): Promise<TenantPolic
     }
   }
 
+  if (!killSet.has('inspection')) {
+    const hasInspectionFramework = settingRows.some(
+      (r) => r.key.startsWith('module.inspection.') && resolveKey(r.key, layers).value === true,
+    );
+    if (hasInspectionFramework) enabledModules.push('inspection');
+  }
+
+  const resolvedMfaRoles = resolveKey('auth.mfa.required_roles', layers).value;
+  const mfaRequiredRoleCategories = Array.isArray(resolvedMfaRoles)
+    ? resolvedMfaRoles.filter((v): v is string => typeof v === 'string')
+    : [...DEFAULT_MFA_CATEGORIES];
+
   return {
     enabledModules,
     entitlements: enabledModules,
     killSwitches,
+    mfaRequiredRoleCategories,
   };
 }

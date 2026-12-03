@@ -40,7 +40,7 @@ export class SchoolsController {
 
   /** Effective settings with their reasons (the "why?" view, T139 §1.1). */
   @Get(':id/settings/effective')
-  @RequirePermission('config.settings.view', { scopeParam: 'id' })
+  @RequirePermission('config.settings.view', { scopeParam: 'id', resourceLoader: 'school', resourceIdParam: 'id' })
   @ApiQuery({ name: 'keys', required: false, description: 'Comma-separated keys; all catalog keys when omitted' })
   @ZodResponse({ type: EffectiveSettingsDto })
   async effective(@Param('id', new ParseUUIDPipe()) schoolId: string, @Query('keys') keys?: string) {

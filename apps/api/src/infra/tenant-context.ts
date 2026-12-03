@@ -21,6 +21,7 @@ export interface Principal {
   readonly enabledModules: readonly string[];
   readonly entitlements: readonly string[];
   readonly killSwitches: readonly string[];
+  readonly mfaRequiredRoleCategories: readonly string[];
   readonly tenantSchoolIds: readonly string[];
 }
 

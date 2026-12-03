@@ -58,13 +58,14 @@ export class AuthzController {
       const assignedCampus = rows.find((r) => typeof r.school_id === 'string' && r.school_id.length > 0)?.school_id;
       const targetCampusId = body.campusId ?? assignedCampus ?? '__NO_CAMPUS__';
 
+      const isSelf = body.targetUserId === principal.userId;
       const explained = explain(
         {
           subject: {
             userId: body.targetUserId,
             tenantId: principal.tenantId,
-            hasMfa: false,
-            stepUpVerifiedAt: undefined,
+            hasMfa: isSelf ? principal.hasMfa : false,
+            stepUpVerifiedAt: isSelf ? principal.stepUpVerifiedAt : undefined,
             roleAssignments,
             relationships: [],
           },
@@ -84,6 +85,7 @@ export class AuthzController {
             channel: 'web',
             purpose: body.purpose,
             mfaRequiredForSensitiveRoles: this.config.profile !== 'lan',
+            mfaRequiredRoleCategories: principal.mfaRequiredRoleCategories,
           },
         },
         true,

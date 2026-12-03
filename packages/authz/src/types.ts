@@ -279,6 +279,7 @@ export interface AuthzContext {
   readonly supportGrantMaxHours?: number;
   readonly mobileExportAllowed?: boolean;
   readonly mfaRequiredForSensitiveRoles?: boolean;
+  readonly mfaRequiredRoleCategories?: readonly string[];
 }
 
 export interface AuthzRequest {

@@ -11,6 +11,8 @@ let schoolBInTenantA: string;
 let dualReadOnlyCookie: string;
 let guardianCookie: string;
 let guardianUserId: string;
+let auditorCookieA: string;
+let adminBCookieInTenantA: string;
 
 const as = (cookie: string, tenant: string, extra: Record<string, string> = {}) => ({ cookie, 'x-tenant-id': tenant, ...extra });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- assertions inspect untyped JSON
@@ -28,6 +30,10 @@ beforeAll(async () => {
     password: 'synthetic-password-guard',
     name: 'Synthetic Guardian',
   });
+  const auditorUser = { email: 'auditor.rt22@synthetic.test', password: 'synthetic-password-auditor', name: 'Synthetic Auditor' };
+  const auditorUserId = await h.auth.createUserWithPassword(auditorUser);
+  const adminBUser = { email: 'campus.b.admin@synthetic.test', password: 'synthetic-password-adminb', name: 'Campus B Admin' };
+  const adminBUserId = await h.auth.createUserWithPassword(adminBUser);
 
   const admin = createDatabase({ url: h.urls.migrator, max: 1 });
   schoolBInTenantA = newId();
@@ -37,12 +43,16 @@ beforeAll(async () => {
     await tx.execute(sql`insert into core_tenancy.memberships (tenant_id, id, user_id, role, school_id, created_by)
       values (${SYNTHETIC.tenantA}, ${newId()}, ${dualUserId}, 'school_admin', ${SCHOOLS.a}, 'test'),
              (${SYNTHETIC.tenantA}, ${newId()}, ${dualUserId}, 'RT-O1', ${SCHOOLS.a}, 'test'),
-             (${SYNTHETIC.tenantA}, ${newId()}, ${guardianUserId}, 'guardian', ${SCHOOLS.a}, 'test')`);
+             (${SYNTHETIC.tenantA}, ${newId()}, ${guardianUserId}, 'guardian', ${SCHOOLS.a}, 'test'),
+             (${SYNTHETIC.tenantA}, ${newId()}, ${auditorUserId}, 'RT-22', ${SCHOOLS.a}, 'test'),
+             (${SYNTHETIC.tenantA}, ${newId()}, ${adminBUserId}, 'school_admin', ${schoolBInTenantA}, 'test')`);
   });
   await admin.close();
 
   dualReadOnlyCookie = await signInMfa(h, dualUser);
   guardianCookie = await signIn(h.base, { email: 'guardian@synthetic.test', password: 'synthetic-password-guard' });
+  auditorCookieA = await signInMfa(h, auditorUser);
+  adminBCookieInTenantA = await signInMfa(h, adminBUser);
 });
 
 afterAll(async () => {
@@ -66,7 +76,7 @@ describe('AuthzGuard & /v1/authz/* real PostgreSQL integration probes (B1-B5, H2
     const meRes = await fetch(`${h.base}/v1/me`, { headers: as(mfaCookieA, SYNTHETIC.tenantA) });
     const me = await json(meRes);
 
-    for (const action of ['iam.account.reset_mfa', 'authz.role.create', 'tenancy.identity_document.view_full']) {
+    for (const action of ['iam.account.reset_mfa', 'authz.role.create', 'trust.support_access.approve']) {
       const exp = await fetch(`${h.base}/v1/authz/explain`, {
         method: 'POST',
         headers: as(mfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
@@ -75,19 +85,71 @@ describe('AuthzGuard & /v1/authz/* real PostgreSQL integration probes (B1-B5, H2
       expect(exp.status).toBe(200);
       const body = await json(exp);
       expect(body.allowed).toBe(false);
+      expect(body.primaryReasonCode).toBe('STEP_UP_REQUIRED');
     }
+
+    const viewFull = await fetch(`${h.base}/v1/authz/explain`, {
+      method: 'POST',
+      headers: as(mfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ targetUserId: me.userId, resourceType: 'tenancy.identity_document', action: 'tenancy.identity_document.view_full' }),
+    });
+    expect(viewFull.status).toBe(200);
+    expect((await json(viewFull)).allowed).toBe(false);
   });
 
-  it('Probe B2: campus-scoped admin cannot access another school in the same tenant (campus-NOT-MINE -> 403)', async () => {
+  it('Probe B2 & R3: sibling school and nonexistent school return identical 404 (no intra-tenant existence oracle)', async () => {
     const ownOk = await fetch(`${h.base}/v1/schools/${SCHOOLS.a}/settings/effective`, {
       headers: as(mfaCookieA, SYNTHETIC.tenantA),
     });
     expect(ownOk.status).toBe(200);
 
-    const otherForbidden = await fetch(`${h.base}/v1/schools/${schoolBInTenantA}/settings/effective`, {
+    const siblingSchool = await fetch(`${h.base}/v1/schools/${schoolBInTenantA}/settings/effective`, {
       headers: as(mfaCookieA, SYNTHETIC.tenantA),
     });
-    expect(otherForbidden.status).toBe(403);
+    expect(siblingSchool.status).toBe(404);
+    expect((await json(siblingSchool)).code).toBe('resource.not_found');
+
+    const missingSchool = await fetch(`${h.base}/v1/schools/${newId()}/settings/effective`, {
+      headers: as(mfaCookieA, SYNTHETIC.tenantA),
+    });
+    expect(missingSchool.status).toBe(404);
+    expect((await json(missingSchool)).code).toBe('resource.not_found');
+  });
+
+  it('Probe R1, R2 & R3: RT-22 auditor and sibling-campus admin cannot access School A certificates, with zero existence oracle', async () => {
+    const createRes = await fetch(`${h.base}/v1/documents/certificates`, {
+      method: 'POST',
+      headers: as(mfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ studentNameAr: 'طالبة شهادة', studentNameEn: 'Certificate Student', gradeAr: 'الأول', locale: 'ar' }),
+    });
+    expect(createRes.status).toBe(202);
+    const { id: docId } = await json(createRes);
+
+    // Owner on School A can inspect status of own school's document (200)
+    const ownStatus = await fetch(`${h.base}/v1/documents/${docId}`, { headers: as(mfaCookieA, SYNTHETIC.tenantA) });
+    expect(ownStatus.status).toBe(200);
+
+    // R1: RT-22 Auditor/Inspector cannot view status or download certificate (403), matching nonexistent doc (403)
+    const rt22Status = await fetch(`${h.base}/v1/documents/${docId}`, { headers: as(auditorCookieA, SYNTHETIC.tenantA) });
+    expect(rt22Status.status).toBe(403);
+    const rt22Content = await fetch(`${h.base}/v1/documents/${docId}/content`, { headers: as(auditorCookieA, SYNTHETIC.tenantA) });
+    expect(rt22Content.status).toBe(403);
+    const rt22Missing = await fetch(`${h.base}/v1/documents/${newId()}`, { headers: as(auditorCookieA, SYNTHETIC.tenantA) });
+    expect(rt22Missing.status).toBe(403);
+
+    // R2 & R3: Sibling School B admin cannot forge campus scope on School A's document; receives 404 identical to nonexistent doc
+    const siblingDocStatus = await fetch(`${h.base}/v1/documents/${docId}?campusId=${schoolBInTenantA}`, {
+      headers: as(adminBCookieInTenantA, SYNTHETIC.tenantA),
+    });
+    expect(siblingDocStatus.status).toBe(404);
+    const siblingDocContent = await fetch(`${h.base}/v1/documents/${docId}/content`, {
+      headers: as(adminBCookieInTenantA, SYNTHETIC.tenantA),
+    });
+    expect(siblingDocContent.status).toBe(404);
+    const adminBMissingDoc = await fetch(`${h.base}/v1/documents/${newId()}`, {
+      headers: as(adminBCookieInTenantA, SYNTHETIC.tenantA),
+    });
+    expect(adminBMissingDoc.status).toBe(404);
   });
 
   it('Probe B3: user holding both RT-02 and RT-O1 on the same school can read (200) but cannot write (403)', async () => {

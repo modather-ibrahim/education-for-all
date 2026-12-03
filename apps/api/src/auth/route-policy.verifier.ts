@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnApplicationBootstrap, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA } from '@nestjs/common/constants.js';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
-import { isKnownPermission } from '@pc/authz';
+import { getPermission } from '@pc/authz';
 import { AUTHZ_POLICY_KEY, type RouteAuthzPolicy } from './authz.decorator.js';
 
 /**
@@ -39,8 +39,13 @@ export class RoutePolicyVerifier implements OnApplicationBootstrap {
           violations.push(`${metatype.name}.${methodName}: missing authorization policy decorator`);
           continue;
         }
-        if (policy.mode === 'permission' && !isKnownPermission(policy.permission)) {
-          violations.push(`${metatype.name}.${methodName}: unknown permission "${policy.permission}"`);
+        if (policy.mode === 'permission') {
+          const perm = getPermission(policy.permission);
+          if (!perm) {
+            violations.push(`${metatype.name}.${methodName}: unknown permission "${policy.permission}"`);
+          } else if ((perm.sodRules.includes('SOD-1') || perm.sodRules.includes('SOD-3')) && !policy.options?.resourceLoader) {
+            violations.push(`${metatype.name}.${methodName}: SOD-1/3 route must declare a server-side resourceLoader (R2)`);
+          }
         }
       }
     }

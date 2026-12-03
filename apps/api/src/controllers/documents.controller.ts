@@ -24,18 +24,20 @@ export class DocumentsController {
   @HttpCode(202)
   @ZodResponse({ status: 202, type: DocumentStatusDto })
   async requestCertificate(@Body() body: CertificateRequestDto) {
-    const { userId } = this.tenant.principal();
+    const { userId, memberships } = this.tenant.principal();
+    const schoolId = memberships.find((m) => typeof m.schoolId === 'string' && m.schoolId.length > 0)?.schoolId ?? null;
     const id = newId();
+    const auditData = JSON.stringify({ schoolId, state: 'published' });
     await this.tenant.transaction(async (tx, scope) => {
       await tx.execute(sql`insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
-        values ((select app.require_tenant()), ${newId()}, ${userId}, 'document.certificate.requested', ${id}, '{}'::jsonb)`);
+        values ((select app.require_tenant()), ${newId()}, ${userId}, 'document.certificate.requested', ${id}, ${auditData}::jsonb)`);
       scope.emit({ topic: 'document.certificate.requested', aggregateType: 'document', aggregateId: id, payload: { documentId: id, ...body } });
     });
     return { id, status: 'queued' as const };
   }
 
   @Get(':id')
-  @RequirePermission('reports.list.list')
+  @RequirePermission('academic.report_card.view', { resourceLoader: 'document', resourceIdParam: 'id' })
   @ZodResponse({ type: DocumentStatusDto })
   async status(@Param('id', new ParseUUIDPipe()) id: string) {
     const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));
@@ -43,7 +45,7 @@ export class DocumentsController {
   }
 
   @Get(':id/content')
-  @RequirePermission('reports.list.list')
+  @RequirePermission('academic.report_card.view', { resourceLoader: 'document', resourceIdParam: 'id' })
   @ApiProduces('application/pdf')
   async content(@Param('id', new ParseUUIDPipe()) id: string, @Res() reply: FastifyReply) {
     const bytes = await this.storage.get(this.tenant.principal().tenantId, storageKeys.document(id));

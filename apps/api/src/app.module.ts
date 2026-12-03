@@ -12,6 +12,7 @@ import { HealthController } from './controllers/health.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { SchoolsController } from './controllers/schools.controller.js';
 import { AuthzGuard } from './auth/authz.guard.js';
+import { ResourcePolicyLoader } from './auth/resource-policy.loader.js';
 import { RoutePolicyVerifier } from './auth/route-policy.verifier.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { ProblemFilter } from './infra/problem.filter.js';
@@ -38,6 +39,7 @@ export class AppModule {
         { provide: AUTH_PORT, useValue: deps.auth },
         { provide: STORAGE_PORT, useValue: deps.storage },
         TenantContext,
+        ResourcePolicyLoader,
         RoutePolicyVerifier,
         { provide: APP_GUARD, useClass: SessionGuard },
         { provide: APP_GUARD, useClass: AuthzGuard },

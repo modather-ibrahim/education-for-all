@@ -3,12 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Controller, ForbiddenException, Get, Module, type ExecutionContext } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Module, NotFoundException, Post, type ExecutionContext } from '@nestjs/common';
 import { DiscoveryModule, NestFactory, Reflector } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { asTenantId, type UserId } from '@pc/ports';
 import { AUTHZ_POLICY_KEY, type RouteAuthzPolicy } from '../src/auth/authz.decorator.js';
 import { AuthzGuard } from '../src/auth/authz.guard.js';
+import type { LoadedResourceMetadata, ResourcePolicyLoader } from '../src/auth/resource-policy.loader.js';
 import { RoutePolicyVerifier } from '../src/auth/route-policy.verifier.js';
 import type { ApiConfig } from '../src/config.js';
 import type { TenantContext } from '../src/infra/tenant-context.js';
@@ -17,7 +18,12 @@ const TENANT_ID = asTenantId('0190f5a0-0000-7000-8000-0000000001a0');
 const SCHOOL_A = '0190f5a0-0000-7000-8000-0000000005aa';
 const SCHOOL_B = '0190f5a0-0000-7000-8000-0000000005bb';
 
-function makeContext(policy: RouteAuthzPolicy | undefined, params: Record<string, string> = {}, method = 'GET'): ExecutionContext {
+function makeContext(
+  policy: RouteAuthzPolicy | undefined,
+  params: Record<string, string> = {},
+  method = 'GET',
+  body: Record<string, unknown> = {},
+): ExecutionContext {
   const handler = () => undefined;
   class DummyController {}
   if (policy) Reflect.defineMetadata(AUTHZ_POLICY_KEY, policy, handler);
@@ -25,7 +31,7 @@ function makeContext(policy: RouteAuthzPolicy | undefined, params: Record<string
     getHandler: () => handler,
     getClass: () => DummyController,
     switchToHttp: () => ({
-      getRequest: () => ({ params, method, body: {} }),
+      getRequest: () => ({ params, method, body }),
     }),
   } as unknown as ExecutionContext;
 }
@@ -37,6 +43,7 @@ function makeGuard(opts: {
   stepUpVerifiedAt?: Date;
   profile?: ApiConfig['profile'];
   enabledModules?: readonly string[];
+  loadedResource?: LoadedResourceMetadata;
 }) {
   const schoolId = opts.schoolId === undefined ? SCHOOL_A : opts.schoolId;
   const tenant = {
@@ -48,46 +55,101 @@ function makeGuard(opts: {
       memberships: opts.roles.map((r, idx) => ({ id: `m-${idx}`, role: r, schoolId })),
       hasMfa: opts.hasMfa ?? true,
       stepUpVerifiedAt: opts.stepUpVerifiedAt,
-      enabledModules: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub'],
-      entitlements: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub'],
+      enabledModules: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub', 'academic', 'attendance', 'wellbeing'],
+      entitlements: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub', 'academic', 'attendance', 'wellbeing'],
       killSwitches: [],
+      mfaRequiredRoleCategories: ['administration', 'finance', 'safeguarding', 'clinic'],
       tenantSchoolIds: [SCHOOL_A, SCHOOL_B],
     }),
   } as unknown as TenantContext;
   const config = { profile: opts.profile ?? 'test' } as ApiConfig;
-  return new AuthzGuard(new Reflector(), tenant, config);
+  const loader = {
+    load: async () => opts.loadedResource ?? { exists: false },
+  } as unknown as ResourcePolicyLoader;
+  return new AuthzGuard(new Reflector(), tenant, config, loader);
 }
 
-describe('AuthzGuard, RoutePolicyVerifier & CI Route Policy Guard (B1-B5)', () => {
-  it('fails closed when a route has no authorization metadata', () => {
+describe('AuthzGuard, RoutePolicyVerifier & CI Route Policy Guard (B1-B5, R1-R3)', () => {
+  it('fails closed when a route has no authorization metadata', async () => {
     const guard = makeGuard({ roles: ['school_admin'] });
-    expect(() => guard.canActivate(makeContext(undefined))).toThrow(ForbiddenException);
+    await expect(guard.canActivate(makeContext(undefined))).rejects.toThrow(ForbiddenException);
   });
 
-  it('B1: denies sensitive roles without MFA and denies step-up permissions without recent step-up', () => {
+  it('B1: denies sensitive roles without MFA and denies step-up permissions without recent step-up', async () => {
     const noMfa = makeGuard({ roles: ['school_admin'], hasMfa: false });
-    expect(() => noMfa.canActivate(makeContext({ mode: 'permission', permission: 'config.settings.view' }))).toThrow(
+    await expect(noMfa.canActivate(makeContext({ mode: 'permission', permission: 'config.settings.view' }))).rejects.toThrow(
       ForbiddenException,
     );
 
     const mfaNoStepUp = makeGuard({ roles: ['school_admin'], hasMfa: true, stepUpVerifiedAt: undefined });
-    expect(() => mfaNoStepUp.canActivate(makeContext({ mode: 'permission', permission: 'iam.account.reset_mfa' }))).toThrow(
+    await expect(mfaNoStepUp.canActivate(makeContext({ mode: 'permission', permission: 'iam.account.reset_mfa' }))).rejects.toThrow(
       ForbiddenException,
     );
-    expect(() => mfaNoStepUp.canActivate(makeContext({ mode: 'permission', permission: 'authz.role.create' }))).toThrow(
+    await expect(mfaNoStepUp.canActivate(makeContext({ mode: 'permission', permission: 'authz.role.create' }))).rejects.toThrow(
       ForbiddenException,
     );
   });
 
-  it('B2: denies campus-scoped admin when route requests a different school than stored membership', () => {
+  it('B2 & R3: denies campus-scoped admin accessing another school with 404 (no intra-tenant existence oracle)', async () => {
     const guard = makeGuard({ roles: ['school_admin'], schoolId: SCHOOL_A });
-    expect(guard.canActivate(makeContext({ mode: 'permission', permission: 'config.settings.view', options: { scopeParam: 'id' } }, { id: SCHOOL_A }))).toBe(true);
-    expect(() =>
+    await expect(
+      guard.canActivate(makeContext({ mode: 'permission', permission: 'config.settings.view', options: { scopeParam: 'id' } }, { id: SCHOOL_A })),
+    ).resolves.toBe(true);
+    await expect(
       guard.canActivate(makeContext({ mode: 'permission', permission: 'config.settings.view', options: { scopeParam: 'id' } }, { id: SCHOOL_B })),
-    ).toThrow(ForbiddenException);
+    ).rejects.toThrow(NotFoundException);
   });
 
-  it('B5 (runtime): RoutePolicyVerifier throws at NestJS bootstrap when a controller route lacks a policy decorator', async () => {
+  it('R2: ignores spoofed body.creatorId and requires server-side ResourcePolicyLoader for SOD-1/3', async () => {
+    const guardSameCreator = makeGuard({
+      roles: ['school_admin'],
+      schoolId: SCHOOL_A,
+      loadedResource: { exists: true, id: 'excuse-1', campusId: SCHOOL_A, creatorId: 'user-1', state: 'draft' },
+    });
+    await expect(
+      guardSameCreator.canActivate(
+        makeContext(
+          { mode: 'permission', permission: 'attendance.excuse.approve', options: { resourceLoader: 'document' } },
+          { id: 'excuse-1' },
+          'POST',
+          { creatorId: 'spoofed-other-user' },
+        ),
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    const guardMissingCreator = makeGuard({
+      roles: ['school_admin'],
+      schoolId: SCHOOL_A,
+      loadedResource: { exists: true, id: 'excuse-2', campusId: SCHOOL_A, creatorId: undefined, state: 'draft' },
+    });
+    await expect(
+      guardMissingCreator.canActivate(
+        makeContext(
+          { mode: 'permission', permission: 'attendance.excuse.approve', options: { resourceLoader: 'document' } },
+          { id: 'excuse-2' },
+          'POST',
+          { creatorId: 'spoofed-other-user' },
+        ),
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('Owner decision: lan allows optional TOTP for RT-02 but denies Vault roles (RT-13/RT-14) without MFA', async () => {
+    const lanAdmin = makeGuard({ roles: ['school_admin'], hasMfa: false, profile: 'lan' });
+    await expect(lanAdmin.canActivate(makeContext({ mode: 'permission', permission: 'tenancy.student.view' }))).resolves.toBe(true);
+
+    const lanSafeguarding = makeGuard({
+      roles: ['RT-13'],
+      hasMfa: false,
+      stepUpVerifiedAt: new Date(),
+      profile: 'lan',
+    });
+    await expect(
+      lanSafeguarding.canActivate(makeContext({ mode: 'permission', permission: 'wellbeing.safeguarding.view' })),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('B5 & R2 (runtime): RoutePolicyVerifier throws at NestJS bootstrap when route lacks policy or SOD-1/3 lacks resourceLoader', async () => {
     @Controller('unprotected')
     class UnprotectedController {
       @Get()
@@ -106,6 +168,28 @@ describe('AuthzGuard, RoutePolicyVerifier & CI Route Policy Guard (B1-B5)', () =
     const app = await NestFactory.create(UnprotectedModule, new FastifyAdapter(), { logger: false });
     await expect(app.init()).rejects.toThrow(/RoutePolicyVerifier failed/);
     await app.close();
+
+    const { RequirePermission } = await import('../src/auth/authz.decorator.js');
+
+    @Controller('sod-unloaded')
+    class SodUnloadedController {
+      @Post()
+      @RequirePermission('attendance.excuse.approve')
+      approve() {
+        return 'no-loader';
+      }
+    }
+
+    @Module({
+      imports: [DiscoveryModule],
+      controllers: [SodUnloadedController],
+      providers: [RoutePolicyVerifier],
+    })
+    class SodUnloadedModule {}
+
+    const sodApp = await NestFactory.create(SodUnloadedModule, new FastifyAdapter(), { logger: false });
+    await expect(sodApp.init()).rejects.toThrow(/SOD-1\/3 route must declare a server-side resourceLoader/);
+    await sodApp.close();
   });
 
   it('B5 (CI): recursive authz-routes-guard passes real apps/api/src and rejects nested controllers/admin and *.routes.ts', () => {

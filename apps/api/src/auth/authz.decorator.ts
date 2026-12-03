@@ -3,10 +3,14 @@ import type { PermissionId } from '@pc/authz';
 
 export const AUTHZ_POLICY_KEY = 'pc:authz_policy';
 
+export type ResourceLoaderKind = 'document' | 'school';
+
 export interface RoutePolicyOptions {
   readonly scopeParam?: string;
   readonly targetUserParam?: string;
   readonly resourceState?: 'draft' | 'published' | 'approved' | 'closed';
+  readonly resourceLoader?: ResourceLoaderKind;
+  readonly resourceIdParam?: string;
 }
 
 export type RouteAuthzPolicy =

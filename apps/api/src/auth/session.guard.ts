@@ -72,6 +72,7 @@ export class SessionGuard implements CanActivate {
       enabledModules: policyCtx.enabledModules,
       entitlements: policyCtx.entitlements,
       killSwitches: policyCtx.killSwitches,
+      mfaRequiredRoleCategories: policyCtx.mfaRequiredRoleCategories,
       tenantSchoolIds,
     });
     return true;

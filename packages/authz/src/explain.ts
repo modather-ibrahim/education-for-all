@@ -24,6 +24,8 @@ const REASON_MESSAGES: Readonly<Record<string, { readonly ar: string; readonly e
   VAULT_FORBIDDEN_ON_CHANNEL: { ar: 'لا يُسمح بالوصول إلى الخزنة عبر هذه القناة.', en: 'Vault access is forbidden on this channel.' },
   UNPUBLISHED_RESOURCE: { ar: 'المورد لم يُنشر بعد لجمهور الأسرة أو الطالب.', en: 'Resource has not been published yet.' },
   SUPPORT_ACCESS_DENIED: { ar: 'وصول الدعم غير معتمد أو منتهي الصلاحية.', en: 'Support access is unapproved or expired.' },
+  OUT_OF_SCOPE_404: { ar: 'المورد خارج نطاق الدور المعتمد.', en: 'Resource is outside the authorized role scope.' },
+  SOD_CREATOR_UNVERIFIED: { ar: 'تعذر التحقق من منشئ المورد لتطبيق قاعدة فصل الواجبات.', en: 'Resource creator could not be verified server-side for separation of duties.' },
 };
 
 export function explain(req: AuthzRequest, _viewerIsAdmin = true): ExplainResult {
