@@ -8,7 +8,7 @@ export const SEMANTIC_COLORS = {
   'color.ai': { light: '#5143B8', dark: '#AFA4FF' },
   'color.ai.bg': { light: '#EFEDFB', dark: '#26223F' },
   'color.bg.canvas': { light: '#FAF8F4', dark: '#111315' },
-  'color.bg.raised': { light: '#FFFFFF', dark: '#22262A' },
+  'color.bg.raised': { light: '#FFFFFF', dark: '#2A2E33' },
   'color.bg.sunken': { light: '#F1EEE7', dark: '#22262A' },
   'color.bg.surface': { light: '#FFFFFF', dark: '#1A1D20' },
   'color.border.strong': { light: '#7D848C', dark: '#7A818A' },

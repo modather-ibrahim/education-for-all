@@ -112,6 +112,7 @@
   --prim-mist-400: #959BA2;
   --prim-night-400: #7A818A;
   --prim-night-700: #343A40;
+  --prim-night-800: #2A2E33;
   --prim-night-850: #22262A;
   --prim-night-900: #1A1D20;
   --prim-night-950: #111315;
@@ -172,7 +173,7 @@
   --color-ai: var(--prim-iris-300);
   --color-ai-bg: var(--prim-iris-950);
   --color-bg-canvas: var(--prim-night-950);
-  --color-bg-raised: var(--prim-night-850);
+  --color-bg-raised: var(--prim-night-800);
   --color-bg-sunken: var(--prim-night-850);
   --color-bg-surface: var(--prim-night-900);
   --color-border-strong: var(--prim-night-400);
@@ -222,7 +223,7 @@
     --color-ai: var(--prim-iris-300);
     --color-ai-bg: var(--prim-iris-950);
     --color-bg-canvas: var(--prim-night-950);
-    --color-bg-raised: var(--prim-night-850);
+    --color-bg-raised: var(--prim-night-800);
     --color-bg-sunken: var(--prim-night-850);
     --color-bg-surface: var(--prim-night-900);
     --color-border-strong: var(--prim-night-400);

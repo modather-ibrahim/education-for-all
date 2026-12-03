@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { cn, FOCUS_RING } from './cn.js';
 import { arNormalize } from './text.js';
 
@@ -25,17 +25,26 @@ export function Combobox({ label, options, value, onChange, emptyText, className
   const listId = `${inputId}-list`;
   const optionId = (i: number) => `${inputId}-opt-${i}`;
   const selectedLabel = options.find((o) => o.value === value)?.label ?? '';
+  // The label of the last committed choice: the selected option's label, or what the user just chose.
+  const [committed, setCommitted] = useState(selectedLabel);
   const [query, setQuery] = useState(selectedLabel);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
 
+  // A new value or relabelled options (e.g. a language switch) re-point the text to the selected label.
+  useEffect(() => {
+    setCommitted(selectedLabel);
+    setQuery(selectedLabel);
+  }, [selectedLabel]);
+
   const matches = useMemo(() => {
     const q = arNormalize(query);
-    return q === '' || q === arNormalize(selectedLabel) ? options : options.filter((o) => arNormalize(o.label).includes(q));
-  }, [options, query, selectedLabel]);
+    return q === '' || q === arNormalize(committed) ? options : options.filter((o) => arNormalize(o.label).includes(q));
+  }, [options, query, committed]);
 
   const expanded = open && matches.length > 0;
   const choose = (option: ComboboxOption) => {
+    setCommitted(option.label);
     setQuery(option.label);
     setOpen(false);
     setActive(-1);
@@ -98,6 +107,8 @@ export function Combobox({ label, options, value, onChange, emptyText, className
         }}
         onKeyDown={onKeyDown}
         onBlur={() => {
+          // Leaving without a new choice never keeps unmatched text (e.g. «xyz»): back to the committed label.
+          setQuery(committed);
           setOpen(false);
           setActive(-1);
         }}

@@ -203,7 +203,8 @@ export function DualDatePicker({ label, value, onChange, defaultCalendar = 'greg
                       onClick={() => commit(iso)}
                       onKeyDown={(e) => onGridKey(e, iso)}
                       className={cn(
-                        'inline-flex size-(--size-target-min) items-center justify-center rounded-sm text-body-md tabular-nums',
+                        // Width follows the 7 columns (fits 360px, RTL-01); height keeps the target; never under 24px (WCAG 2.5.8).
+                        'inline-flex min-h-(--size-target-min) w-full min-w-6 items-center justify-center rounded-sm text-body-md tabular-nums',
                         value?.iso === iso
                           ? 'bg-(--button-primary-background) text-(--button-primary-text)'
                           : 'text-text-primary hover:bg-bg-sunken',
