@@ -32,3 +32,12 @@ description: >-
 
 5. **Independent Cold Review (Sensitive Domains):**
    - If the diff touches Identity/IAM, Authorization/RLS, Finance/Numbering, Vault/Health/Safeguarding, or AI, invoke an independent review using `cold-security-review` before merging to `main`.
+
+## Mandatory Security Hardening Rules (Zero-Regression Gate)
+Every implementer MUST verify these 5 rules before handing off any API, IAM, Authz, DB, or Worker branch:
+
+1. **Zero Fail-Open Stubs:** Unimplemented security controls (`MFA`, `step-up`, `resourceLoader`, `entitlements`) MUST default closed (`false`, `undefined`, or `throw`), never temporary `true` or synthetic timestamps.
+2. **Zero Client-Supplied Authz Attributes:** `scopeId`, `creatorId`, `ownerId`, `state`, and `role` MUST be loaded server-side from PostgreSQL under `FORCE RLS`, never read from request body/query or inferred from HTTP method.
+3. **Permission-Template Audit Before Route Decoration:** Before adding `@RequirePermission(P)` to any route, inspect every role template in `@pc/authz` holding `P` to prevent unintended grants (e.g., `RT-22`).
+4. **Non-Disclosure Matrix on Every `:id` Route (`AZ-11`):** Every ID-addressed endpoint must enforce identical `404` responses across same-tenant out-of-scope resources, cross-tenant IDs, and nonexistent IDs for authorized callers, and `403` for unauthorized callers across both existing and nonexistent IDs (evaluating capability across ALL active assignments, never just the first membership).
+5. **Mandatory Adversarial Integration Probes on Real Docker PostgreSQL:** Never hand off a sensitive slice with unit tests alone; verify negative probes (missing MFA/step-up, sibling campus, cross-tenant, `RT-O1`, `SOD-1/3`, kill switches) against real Docker PostgreSQL containers with exact `primaryReasonCode` and HTTP status assertions.

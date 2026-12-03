@@ -30,5 +30,14 @@
   "errors.operation.payload_mismatch": "This operation ID was already used with different data.",
   "errors.curriculum.not_permitted": "This curriculum isn't available in your school's country profile.",
   "errors.resource.not_found": "We can't find what you're looking for.",
-  "errors.internal": "Something went wrong on our side. Please try again shortly."
+  "errors.internal": "Something went wrong on our side. Please try again shortly.",
+  "errors.auth.session_idle_expired": "Your session expired due to inactivity. Please sign in again.",
+  "errors.authz.denied": "You do not have permission to perform this action.",
+  "errors.iam.totp_invalid": "The verification code is invalid.",
+  "errors.iam.mfa_re_enroll_requires_step_up": "Confirm your identity with step-up authentication before rotating MFA.",
+  "errors.iam.step_up_invalid": "We couldn't verify your identity for step-up authentication.",
+  "errors.iam.last_admin_lockout": "You cannot suspend the last active school administrator.",
+  "errors.trust.support_access_duration_exceeded": "Support access duration cannot exceed 72 hours.",
+  "errors.trust.support_access_vault_forbidden": "Support access to sensitive vault modules is forbidden.",
+  "errors.tenant.region_not_permitted": "The requested hosting region is not permitted for this market profile."
 }

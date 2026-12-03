@@ -3,7 +3,7 @@ import type { PermissionId } from '@pc/authz';
 
 export const AUTHZ_POLICY_KEY = 'pc:authz_policy';
 
-export type ResourceLoaderKind = 'document' | 'school';
+export type ResourceLoaderKind = 'document' | 'school' | 'identity_document' | 'support_grant' | 'user';
 
 export interface RoutePolicyOptions {
   readonly scopeParam?: string;
@@ -11,6 +11,8 @@ export interface RoutePolicyOptions {
   readonly resourceState?: 'draft' | 'published' | 'approved' | 'closed';
   readonly resourceLoader?: ResourceLoaderKind;
   readonly resourceIdParam?: string;
+  readonly allowCrossBranchSafeguarding?: boolean;
+  readonly purposeBodyField?: string;
 }
 
 export type RouteAuthzPolicy =

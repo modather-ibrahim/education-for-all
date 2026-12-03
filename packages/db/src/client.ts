@@ -45,6 +45,8 @@ export interface Database {
    * 6. COMMIT
    */
   withTenant<T>(tenantId: TenantId | string, fn: (tx: TenantTx, scope: TenantScope) => Promise<T>): Promise<T>;
+  /** Zero-PII BFF pre-tenant lookup mapping a subdomain to its tenant UUID (`FS-TEN-01`). */
+  resolveTenantBySubdomain(subdomain: string): Promise<string | null>;
   /** Liveness probe (`select 1`); touches no tenant table. */
   ping(): Promise<void>;
   close(): Promise<void>;
@@ -84,6 +86,13 @@ export function createDatabase(options: DatabaseOptions): Database {
         for (const event of pending) await writeOutboxRow(tx, event);
         return result;
       });
+    },
+    async resolveTenantBySubdomain(subdomain: string): Promise<string | null> {
+      const res = await pool.query<{ tenant_id: string }>(
+        `select tenant_id from core_tenancy.tenant_directory where subdomain = $1 limit 1`,
+        [subdomain.toLowerCase()],
+      );
+      return res.rows[0]?.tenant_id ?? null;
     },
     async ping() {
       await pool.query('select 1');

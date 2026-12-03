@@ -224,6 +224,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = Object.freeze([
         'iam.account.view',
         'iam.account.create',
         'iam.account.edit',
+        'iam.account.suspend',
         'iam.session.view',
         'iam.session.revoke',
         'authz.assignment.view',
@@ -1050,4 +1051,16 @@ export function resolveTemplateId(roleOrTemplate: string): RoleTemplateId | unde
     return roleOrTemplate as RoleTemplateId;
   }
   return LEGACY_ROLE_ALIASES[roleOrTemplate];
+}
+
+/**
+ * Every stored role string (template id or alias) that `resolveTemplateId` maps to one of `templateIds`.
+ * Use it to build SQL filters/locks so stored aliases (e.g. `tenant_admin`) are never missed (F-M4).
+ */
+export function roleNamesForTemplates(templateIds: readonly RoleTemplateId[]): string[] {
+  const wanted = new Set<RoleTemplateId>(templateIds);
+  const aliases = Object.entries(LEGACY_ROLE_ALIASES)
+    .filter(([, templateId]) => wanted.has(templateId))
+    .map(([alias]) => alias);
+  return [...new Set<string>([...templateIds, ...aliases])].sort();
 }

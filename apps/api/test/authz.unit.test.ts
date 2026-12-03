@@ -49,10 +49,12 @@ function makeGuard(opts: {
   const tenant = {
     principal: () => ({
       userId: 'user-1' as UserId,
+      sessionId: 'sess-1',
       email: 'admin@synthetic.test',
       tenantId: TENANT_ID,
       roles: opts.roles,
-      memberships: opts.roles.map((r, idx) => ({ id: `m-${idx}`, role: r, schoolId })),
+      memberships: opts.roles.map((r, idx) => ({ id: `m-${idx}`, role: r, schoolId, assuranceLevel: 0 })),
+      assuranceLevel: 0 as const,
       hasMfa: opts.hasMfa ?? true,
       stepUpVerifiedAt: opts.stepUpVerifiedAt,
       enabledModules: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub', 'academic', 'attendance', 'wellbeing'],
@@ -61,6 +63,7 @@ function makeGuard(opts: {
       mfaRequiredRoleCategories: ['administration', 'finance', 'safeguarding', 'clinic'],
       tenantSchoolIds: [SCHOOL_A, SCHOOL_B],
     }),
+    setAuthorizedTargetScope: () => undefined,
   } as unknown as TenantContext;
   const config = { profile: opts.profile ?? 'test' } as ApiConfig;
   const loader = {
@@ -228,5 +231,21 @@ describe('AuthzGuard, RoutePolicyVerifier & CI Route Policy Guard (B1-B5, R1-R3)
     } finally {
       rmSync(dir2, { recursive: true, force: true });
     }
+  });
+
+  it('M-3: HKDF blindIndexValue produces distinct tenant-isolated digests for the same identity number', async () => {
+    const { blindIndexValue, decryptSensitiveString, encryptSensitiveString } = await import('../src/auth/totp.js');
+    const secret = 'synthetic-secret-0123456789abcdef';
+    const digestA = blindIndexValue('784-1990-1234567-1', secret, '0190f5a0-0000-7000-8000-0000000001a0');
+    const digestB = blindIndexValue('784-1990-1234567-1', secret, '0190f5a0-0000-7000-8000-0000000002b0');
+    expect(digestA).not.toBe(digestB);
+    expect(digestA).toHaveLength(64);
+    expect(digestB).toHaveLength(64);
+
+    const ctA = encryptSensitiveString('784-1990-1234567-1', secret, 'pc:tenancy:identity_doc:aes-256-gcm:v1', TENANT_ID);
+    expect(decryptSensitiveString(ctA, secret, 'pc:tenancy:identity_doc:aes-256-gcm:v1', TENANT_ID)).toBe('784-1990-1234567-1');
+    expect(() =>
+      decryptSensitiveString(ctA, secret, 'pc:iam:totp:aes-256-gcm:v1', TENANT_ID),
+    ).toThrow();
   });
 });

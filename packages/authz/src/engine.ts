@@ -533,11 +533,12 @@ export function evaluate(req: AuthzRequest, _options?: { readonly trace?: boolea
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'KILL_SWITCH_ACTIVE' });
     return finish(false, 403, 'KILL_SWITCH_ACTIVE', {}, perm);
   }
-  if (!req.context.enabledModules || !req.context.enabledModules.includes(perm.module)) {
+  const isCoreSafety = perm.id === 'wellbeing.safeguarding.create' || perm.id === 'wellbeing.health.view_alert';
+  if (!req.context.enabledModules || (!isCoreSafety && !req.context.enabledModules.includes(perm.module))) {
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'MODULE_DISABLED' });
     return finish(false, 403, 'MODULE_DISABLED', {}, perm);
   }
-  if (!req.context.entitlements || !req.context.entitlements.includes(perm.module)) {
+  if (!req.context.entitlements || (!isCoreSafety && !req.context.entitlements.includes(perm.module))) {
     steps.push({ step: 2, name: 'entitlement_flags', passed: false, reasonCode: 'MODULE_NOT_ENTITLED' });
     return finish(false, 403, 'MODULE_NOT_ENTITLED', {}, perm);
   }

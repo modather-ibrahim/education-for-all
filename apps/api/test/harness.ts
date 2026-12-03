@@ -52,6 +52,18 @@ export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiH
   const authProxy: AuthPort = {
     handle: (req) => rawDeps.auth.handle(req),
     createUserWithPassword: (input) => rawDeps.auth.createUserWithPassword(input),
+    enrollTotp: (userId, options) => rawDeps.auth.enrollTotp(userId, options),
+    confirmTotp: (userId, sessionId, code) => rawDeps.auth.confirmTotp(userId, sessionId, code),
+    verifyMfa: (userId, sessionId, code, options) => rawDeps.auth.verifyMfa(userId, sessionId, code, options),
+    verifyStepUp: (userId, sessionId, input) => rawDeps.auth.verifyStepUp(userId, sessionId, input),
+    bindSessionTenant: (sessionId, tenantId) => rawDeps.auth.bindSessionTenant(sessionId, tenantId),
+    touchSessionActivity: (sessionId, now) => rawDeps.auth.touchSessionActivity(sessionId, now),
+    revokeSession: (sessionId) => rawDeps.auth.revokeSession(sessionId),
+    revokeUserTenantSessions: (userId, tenantId, reason) => rawDeps.auth.revokeUserTenantSessions(userId, tenantId, reason),
+    revokeAllUserSessions: (userId, reason) => rawDeps.auth.revokeAllUserSessions(userId, reason),
+    suspendUser: (userId, reason) => rawDeps.auth.suspendUser(userId, reason),
+    isUserSuspended: (userId) => rawDeps.auth.isUserSuspended(userId),
+    hasTotpEnabled: (userId) => rawDeps.auth.hasTotpEnabled(userId),
     async getSession(headers: Headers): Promise<AuthSession | null> {
       const s = await rawDeps.auth.getSession(headers);
       if (!s) return null;
