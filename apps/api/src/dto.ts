@@ -1,5 +1,9 @@
 import { createZodDto } from 'nestjs-zod';
 import {
+  AuthzExplainRequestSchema,
+  AuthzExplainResponseSchema,
+  AuthzSimulateRequestSchema,
+  AuthzSimulateResponseSchema,
   CertificateRequestSchema,
   CreateSchoolSchema,
   DocumentStatusSchema,
@@ -20,3 +24,7 @@ export class SchoolDto extends createZodDto(SchoolSchema) {}
 export class CertificateRequestDto extends createZodDto(CertificateRequestSchema) {}
 export class DocumentStatusDto extends createZodDto(DocumentStatusSchema) {}
 export class ProblemDto extends createZodDto(ProblemSchema) {}
+export class AuthzExplainRequestDto extends createZodDto(AuthzExplainRequestSchema) {}
+export class AuthzExplainResponseDto extends createZodDto(AuthzExplainResponseSchema) {}
+export class AuthzSimulateRequestDto extends createZodDto(AuthzSimulateRequestSchema) {}
+export class AuthzSimulateResponseDto extends createZodDto(AuthzSimulateResponseSchema) {}

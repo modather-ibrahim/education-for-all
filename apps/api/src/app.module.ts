@@ -1,15 +1,19 @@
 import { type DynamicModule, Module } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE, DiscoveryModule } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import type { Database } from '@pc/db';
 import type { AuthPort, StoragePort } from '@pc/ports';
 import type { ApiConfig } from './config.js';
+import { AuthzController } from './controllers/authz.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
 import { FilesController } from './controllers/files.controller.js';
 import { HealthController } from './controllers/health.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { SchoolsController } from './controllers/schools.controller.js';
+import { AuthzGuard } from './auth/authz.guard.js';
+import { ResourcePolicyLoader } from './auth/resource-policy.loader.js';
+import { RoutePolicyVerifier } from './auth/route-policy.verifier.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { ProblemFilter } from './infra/problem.filter.js';
 import { TenantContext } from './infra/tenant-context.js';
@@ -27,15 +31,18 @@ export class AppModule {
   static forRoot(deps: AppDependencies): DynamicModule {
     return {
       module: AppModule,
-      imports: [ClsModule.forRoot({ global: true, middleware: { mount: true, generateId: true } })],
-      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController],
+      imports: [DiscoveryModule, ClsModule.forRoot({ global: true, middleware: { mount: true, generateId: true } })],
+      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController, AuthzController],
       providers: [
         { provide: CONFIG, useValue: deps.config },
         { provide: DATABASE, useValue: deps.database },
         { provide: AUTH_PORT, useValue: deps.auth },
         { provide: STORAGE_PORT, useValue: deps.storage },
         TenantContext,
-        SessionGuard,
+        ResourcePolicyLoader,
+        RoutePolicyVerifier,
+        { provide: APP_GUARD, useClass: SessionGuard },
+        { provide: APP_GUARD, useClass: AuthzGuard },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
         { provide: APP_FILTER, useClass: ProblemFilter },

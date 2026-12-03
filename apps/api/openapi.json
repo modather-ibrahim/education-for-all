@@ -289,6 +289,78 @@
           "documents"
         ]
       }
+    },
+    "/v1/authz/explain": {
+      "post": {
+        "operationId": "AuthzController_explainDecision_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthzExplainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthzExplainResponse_Output"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "authz"
+        ]
+      }
+    },
+    "/v1/authz/simulate": {
+      "post": {
+        "operationId": "AuthzController_simulate_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthzSimulateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthzSimulateResponse_Output"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "authz"
+        ]
+      }
     }
   },
   "info": {
@@ -632,6 +704,255 @@
         "required": [
           "id",
           "status"
+        ],
+        "additionalProperties": false
+      },
+      "AuthzExplainRequest": {
+        "type": "object",
+        "properties": {
+          "targetUserId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resourceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "campusId": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetUserId",
+          "resourceType",
+          "action"
+        ]
+      },
+      "AuthzExplainResponse_Output": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "httpStatusHint": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "primaryReasonCode": {
+            "type": "string"
+          },
+          "vaultRedacted": {
+            "type": "boolean"
+          },
+          "adminSummary": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ar",
+              "en"
+            ],
+            "additionalProperties": false
+          },
+          "userMessage": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ar",
+              "en"
+            ],
+            "additionalProperties": false
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "name": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                },
+                "reasonCode": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "step",
+                "name",
+                "passed",
+                "reasonCode"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "allowed",
+          "httpStatusHint",
+          "primaryReasonCode",
+          "vaultRedacted",
+          "adminSummary",
+          "userMessage",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "AuthzSimulateRequest": {
+        "type": "object",
+        "properties": {
+          "baseTemplateId": {
+            "type": "string"
+          },
+          "proposedRoleName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currentPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proposedPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "T",
+              "C",
+              "P",
+              "L",
+              "D",
+              "S",
+              "K",
+              "Q",
+              "M",
+              "N",
+              "G",
+              "A",
+              "O"
+            ]
+          },
+          "affectedUserIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "proposedRoleName",
+          "currentPermissions",
+          "proposedPermissions",
+          "scope"
+        ]
+      },
+      "AuthzSimulateResponse_Output": {
+        "type": "object",
+        "properties": {
+          "affectedUserCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "gained": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lost": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "guaranteeViolations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencyViolations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "escalationViolations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "ar": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ar",
+              "en"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "affectedUserCount",
+          "gained",
+          "lost",
+          "guaranteeViolations",
+          "dependencyViolations",
+          "escalationViolations",
+          "requiresApproval",
+          "summary"
         ],
         "additionalProperties": false
       }

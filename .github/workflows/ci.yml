@@ -45,6 +45,8 @@ jobs:
         run: pnpm exec turbo run build --filter=@pc/api^... && pnpm guard:openapi
       - name: Diagrams render (C-05)
         run: pnpm guard:mermaid
+      - name: Route authorization policy (FS-AZ-05 / AZT-42)
+        run: pnpm guard:authz-routes
 
   tests:
     name: unit + integration (real PostgreSQL containers)

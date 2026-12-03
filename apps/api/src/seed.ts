@@ -35,8 +35,9 @@ export async function seedSynthetic(input: SeedInput): Promise<{ userId: string 
         values (${input.tenantId}, ${input.school.id}, ${input.school.nameAr}, ${input.school.nameEn}, ${input.school.curriculum}, 'seed')
         on conflict do nothing`);
       if (userId) {
-        await tx.execute(sql`insert into core_tenancy.memberships (tenant_id, id, user_id, role, created_by)
-          values (${input.tenantId}, gen_random_uuid(), ${userId}, ${input.user.role}, 'seed') on conflict do nothing`);
+        await tx.execute(sql`insert into core_tenancy.memberships (tenant_id, id, user_id, role, school_id, created_by)
+          values (${input.tenantId}, gen_random_uuid(), ${userId}, ${input.user.role}, ${input.school.id}, 'seed')
+          on conflict (tenant_id, user_id, role) do update set school_id = excluded.school_id`);
       }
     });
     return { userId };

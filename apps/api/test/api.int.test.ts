@@ -7,7 +7,7 @@ import { createDatabase, sql } from '@pc/db';
 import { newId } from '@pc/ports';
 import { SYNTHETIC } from '@pc/testkit';
 import { buildOpenApi } from '../src/openapi.js';
-import { SCHOOLS, signIn, startApi, USERS, type ApiHarness } from './harness.js';
+import { SCHOOLS, signInMfa, startApi, USERS, type ApiHarness } from './harness.js';
 
 let h: ApiHarness;
 let cookieA: string;
@@ -19,8 +19,8 @@ const as = (cookie: string, tenant: string, extra: Record<string, string> = {}) 
 
 beforeAll(async () => {
   h = await startApi();
-  cookieA = await signIn(h.base, USERS.a);
-  cookieB = await signIn(h.base, USERS.b);
+  cookieA = await signInMfa(h, USERS.a);
+  cookieB = await signInMfa(h, USERS.b);
 });
 afterAll(async () => {
   await h?.stop();

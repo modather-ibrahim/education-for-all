@@ -2,6 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provisionDatabase } from '@pc/db/admin';
+import type { AuthPort, AuthSession } from '@pc/ports';
 import { startPostgres, SYNTHETIC, TEST_ROLE_PASSWORDS, type TestDatabase } from '@pc/testkit';
 import { createApiApp, createDependencies, type ApiApp } from '../src/app.factory.js';
 import type { ApiConfig } from '../src/config.js';
@@ -20,8 +21,10 @@ export interface ApiHarness {
   pg: TestDatabase;
   urls: Record<'migrator' | 'app' | 'relay' | 'worker' | 'auth', string>;
   api: ApiApp;
+  auth: AuthPort;
   config: ApiConfig;
   base: string;
+  mfaSessionIds: Set<string>;
   stop(): Promise<void>;
 }
 
@@ -44,7 +47,18 @@ export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiH
     port: 0,
     ...overrides,
   };
-  const deps = createDependencies(config);
+  const rawDeps = createDependencies(config);
+  const mfaSessionIds = new Set<string>();
+  const authProxy: AuthPort = {
+    handle: (req) => rawDeps.auth.handle(req),
+    createUserWithPassword: (input) => rawDeps.auth.createUserWithPassword(input),
+    async getSession(headers: Headers): Promise<AuthSession | null> {
+      const s = await rawDeps.auth.getSession(headers);
+      if (!s) return null;
+      return mfaSessionIds.has(s.sessionId) ? { ...s, mfaVerified: true } : s;
+    },
+  };
+  const deps = { ...rawDeps, auth: authProxy };
   // Tenant A: a Sudanese-curriculum school in a UAE cell. Tenant B: a UK-curriculum school in KSA.
   await seedSynthetic({ migratorUrl: urls.migrator, auth: deps.auth, tenantId: SYNTHETIC.tenantA, tenantCode: 'a', countryProfile: 'UAE',
     school: { id: SCHOOLS.a, nameAr: 'مدرسة النيل', nameEn: 'Nile School', curriculum: 'SD' }, user: USERS.a });
@@ -54,7 +68,7 @@ export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiH
   await api.app.listen({ host: '127.0.0.1', port: 0 });
   const address = api.app.getHttpServer().address() as { port: number };
   return {
-    pg, urls, api, config, base: `http://127.0.0.1:${address.port}`,
+    pg, urls, api, auth: deps.auth, config, base: `http://127.0.0.1:${address.port}`, mfaSessionIds,
     async stop() {
       await api.close();
       await pg.stop();
@@ -62,7 +76,7 @@ export async function startApi(overrides: Partial<ApiConfig> = {}): Promise<ApiH
   };
 }
 
-/** Signs in through the real /api/auth endpoint and returns the session cookie. */
+/** Signs in through the real /api/auth endpoint (password-only: mfaVerified remains false). */
 export async function signIn(base: string, user: { email: string; password: string }): Promise<string> {
   const res = await fetch(`${base}/api/auth/sign-in/email`, {
     method: 'POST',
@@ -71,4 +85,13 @@ export async function signIn(base: string, user: { email: string; password: stri
   });
   if (res.status !== 200) throw new Error(`sign-in failed: ${res.status} ${await res.text()}`);
   return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+}
+
+/** Test-harness helper: signs in and marks ONLY that test session as MFA-verified (step-up remains undefined). */
+export async function signInMfa(h: ApiHarness, user: { email: string; password: string }): Promise<string> {
+  const cookie = await signIn(h.base, user);
+  const res = await fetch(`${h.base}/api/auth/get-session`, { headers: { cookie } });
+  const body = (await res.json()) as { session?: { id?: string } };
+  if (body.session?.id) h.mfaSessionIds.add(body.session.id);
+  return cookie;
 }
