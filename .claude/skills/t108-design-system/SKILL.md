@@ -60,6 +60,7 @@ Original visual identity, icons and illustrations; **every font and icon set lic
 
 ## 10. Verification before handoff (T108 §10)
 - `pnpm lint` (logical classes) · `pnpm guard:static` (CDN, physical CSS) · `pnpm guard:i18n` (parity + approved texts) · `pnpm guard:licenses` · `pnpm --filter @pc/web run build` (payload budget).
-- Contrast recomputed for every changed token pair (both themes).
+- Tokens live in `packages/ui/tokens/tokens.json` only; regenerate with `node packages/ui/tokens/build.mjs`. `pnpm guard:contrast` (every pair, both themes, coverage) and `pnpm guard:tokens` (drift, raw colours, Tailwind palette classes, `max-w-md`-style classes that collide with spacing steps) run in `guard:all`.
+- `pnpm test:e2e` (gallery `/design-system`: axe incl. contrast in ar/en × light/dark).
 - Direction: screenshots in `ar` and `en` of every new component/screen (`RTL-01..17`).
 - **Live check by Neon (Antigravity) in the browser:** RTL/LTR, keyboard paths, WCAG 2.2 AA, both themes, compact density, reduced motion.

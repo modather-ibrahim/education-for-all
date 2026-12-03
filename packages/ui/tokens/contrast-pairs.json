@@ -1,0 +1,27 @@
+{
+  "$comment": "Contrast pairs derived row by row from T108 §2.3 (each checked in BOTH themes, fg against every bg). Every non-decorative semantic colour must appear here (coverage). Run: pnpm guard:contrast",
+  "pairs": [
+    { "id": "text-primary", "fg": "color.text.primary", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 النص الأساسي" },
+    { "id": "text-primary-on-banners", "fg": "color.text.primary", "bg": ["color.status.warning.bg", "color.status.danger.bg", "color.ai.bg"], "min": 4.5, "ref": "T108 §2.2 banner backgrounds, CMP-29" },
+    { "id": "text-secondary", "fg": "color.text.secondary", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 النص الثانوي" },
+    { "id": "text-muted", "fg": "color.text.muted", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 النص الخافت (never below 14px)" },
+    { "id": "action-as-text", "fg": "color.action.primary", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 لون الفعل نصاً" },
+    { "id": "text-on-action", "fg": "color.action.on", "bg": ["color.action.primary", "color.action.primary.hover"], "min": 4.5, "ref": "T108 §2.3 نص على لون الفعل" },
+    { "id": "status-success", "fg": "color.status.success", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 النجاح" },
+    { "id": "status-warning", "fg": "color.status.warning", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised", "color.status.warning.bg"], "min": 4.5, "ref": "T108 §2.3 التنبيه" },
+    { "id": "status-danger", "fg": "color.status.danger", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised", "color.status.danger.bg"], "min": 4.5, "ref": "T108 §2.3 الخطأ" },
+    { "id": "status-info", "fg": "color.status.info", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 4.5, "ref": "T108 §2.3 المعلومة" },
+    { "id": "ai", "fg": "color.ai", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised", "color.ai.bg"], "min": 4.5, "ref": "T108 §2.3 الذكاء" },
+    { "id": "interactive-border", "fg": "color.border.strong", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 3, "ref": "T108 §2.3 حد العنصر التفاعلي (WCAG 1.4.11)" },
+    { "id": "focus-ring", "fg": "color.focus.ring", "bg": ["color.bg.canvas", "color.bg.surface", "color.bg.sunken", "color.bg.raised"], "min": 3, "ref": "T108 §2.2 حلقة التركيز (WCAG 1.4.11, 2.4.11)" },
+    { "id": "kin-teal", "fg": "color.kin.teal", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-coral", "fg": "color.kin.coral", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-indigo", "fg": "color.kin.indigo", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-amber", "fg": "color.kin.amber", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-green", "fg": "color.kin.green", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-rose", "fg": "color.kin.rose", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-slate", "fg": "color.kin.slate", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "kin-olive", "fg": "color.kin.olive", "bg": ["color.bg.surface"], "min": 3, "ref": "T108 §2.3 ألوان الأبناء مقابل السطح" },
+    { "id": "glyph-on-kin", "fg": "color.kin.on", "bg": ["color.kin.teal", "color.kin.coral", "color.kin.indigo", "color.kin.amber", "color.kin.green", "color.kin.rose", "color.kin.slate", "color.kin.olive"], "min": 4.5, "ref": "T108 §2.3 رمز أبيض/داكن على لون الابن" }
+  ]
+}

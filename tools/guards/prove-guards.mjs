@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Guard self-test (MS-00 §5: "eight documented rejections"). For each guard: apply ONE deliberate
+// Guard self-test (MS-00 §5: "eight documented rejections"; + contrast and tokens guards from MS-02 S0). For each guard: apply ONE deliberate
 // violation, run the guard, require a non-zero exit, restore the tree. Writes docs/generated/GUARD-REJECTIONS.md.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,6 +65,20 @@ const cases = [
     file: 'docs/__guard_probe.md',
     mutate: () => '# probe\n\n```mermaid\nflowchart LR\n  A[open --> \n```\n',
     run: 'node tools/guards/mermaid-guard.mjs docs',
+  },
+  {
+    guard: 'Computed contrast (T108 §2.3, MS-02 S0)',
+    violation: 'muted text (light) lightened to #8A9098 in packages/ui/tokens/tokens.json',
+    file: 'packages/ui/tokens/tokens.json',
+    mutate: (s) => s.replace('"stone.600": "#646B73"', '"stone.600": "#8A9098"'),
+    run: 'node tools/guards/contrast-guard.mjs',
+  },
+  {
+    guard: 'Semantic tokens only (DS-01, MS-02 S0)',
+    violation: 'a Tailwind default-palette class and a raw hex colour in apps/web',
+    file: 'apps/web/src/__guard_probe.tsx',
+    mutate: () => `export const Probe = () => <div className="bg-white" style={{ color: '#123456' }} />;\n`,
+    run: 'node tools/guards/tokens-guard.mjs',
   },
 ];
 

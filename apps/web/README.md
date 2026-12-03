@@ -20,3 +20,12 @@ The list is enforced in two places: `browserslist` in `package.json` and `build.
 
 Fonts (IBM Plex Sans Arabic, Noto Naskh Arabic) are bundled from installed `@fontsource` packages.
 The built client makes **no request to any CDN**, so it runs on a `lan` device with no internet.
+
+## Design system (T108, MS-02 S0)
+
+- Tokens come from `@pc/ui/tokens.css` (generated from `packages/ui/tokens/tokens.json`); use semantic classes only
+  (`bg-bg-canvas`, `text-text-primary`, `border-border-strong`, `p-md`, `text-body-md` …). Tailwind's default palette is
+  switched off, and `guard:tokens` rejects raw colours and palette classes.
+- Display preferences: `?lang=ar|en&theme=system|light|dark&density=comfortable|compact` (review links) → saved choice → defaults.
+- Gallery: `/design-system` in `pnpm dev` (or a build with `VITE_DS_GALLERY=1`); never in a normal production bundle.
+- E2E: `pnpm test:e2e` (Playwright, Chromium, one worker; starts Vite on port 5199).

@@ -11,5 +11,7 @@
 | 6 | Licenses | a production dependency under AGPL-3.0 | 1 | `LICENSE-GUARD: forbidden or unknown license AGPL-3.0: copyleft-lib@2.0.0` |
 | 7 | OpenAPI 3.1 contract | an unapproved route change (health → healthz) | 1 | `OPENAPI-GUARD: apps/api/openapi.json differs from the document generated from the Zod contracts. Review and run 'pnpm --filter @pc/api openapi:generate'.` |
 | 8 | Diagram rendering (Mermaid) | a malformed flowchart in docs/ | 1 | `MERMAID-GUARD: docs\__guard_probe.md:3 Parse error on line 4: ...t LR  A[open -->  --------------------^` |
+| 9 | Computed contrast (T108 §2.3, MS-02 S0) | muted text (light) lightened to #8A9098 in packages/ui/tokens/tokens.json | 1 | `CONTRAST-GUARD: light: color.text.muted on color.bg.canvas is 3.03:1, below 4.5:1 (pair "text-muted", T108 §2.3 النص الخافت (never below 14px))` |
+| 10 | Semantic tokens only (DS-01, MS-02 S0) | a Tailwind default-palette class and a raw hex colour in apps/web | 1 | `TOKENS-GUARD: apps/web/src/__guard_probe.tsx:1: raw colour "#123456" — use a semantic token (DS-01)` |
 
-**Result:** 8/8 violations rejected. Every mutation was reverted after its run.
+**Result:** 10/10 violations rejected. Every mutation was reverted after its run.
