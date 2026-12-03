@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { resolveTemplateId, roleNamesForTemplates } from '@pc/authz';
 import { sql } from '@pc/db';
 import { newId, type AuthPort, type UserId } from '@pc/ports';
 import { AuthenticatedSelfRoute, RequirePermission } from '../auth/authz.decorator.js';
@@ -29,6 +30,14 @@ import { TenantContext } from '../infra/tenant-context.js';
 import { AUTH_PORT } from '../tokens.js';
 
 const STEP_UP_MAX_AGE_MS = 15 * 60_000;
+
+/**
+ * Administrator classification for the last-admin guard (DI-11, F-M4): by role TEMPLATE, never by the
+ * literal stored string, so aliases (`tenant_admin`, `school_admin`) and template ids are treated alike.
+ */
+const ADMIN_ROLE_NAMES = roleNamesForTemplates(['RT-01', 'RT-02']);
+const isGroupAdmin = (role: string) => resolveTemplateId(role) === 'RT-01';
+const isSchoolAdmin = (role: string) => resolveTemplateId(role) === 'RT-02';
 
 @ApiTags('iam')
 @ApiCookieAuth()
@@ -138,11 +147,15 @@ export class IamController {
         await tx.execute<{ id: string; user_id: string; role: string }>(sql`
           select id, user_id, role
           from core_tenancy.memberships
-          where status = 'active' and role in ('school_admin', 'RT-02', 'RT-01')
+          where status = 'active'
+            and role in (${sql.join(
+              ADMIN_ROLE_NAMES.map((name) => sql`${name}`),
+              sql`, `,
+            )})
           order by id asc
           for update
         `)
-      ).rows;
+      ).rows.filter((a) => isGroupAdmin(a.role) || isSchoolAdmin(a.role));
 
       const targetMemberships = targetScope.tenantWide
         ? (
@@ -165,18 +178,16 @@ export class IamController {
       if (targetMemberships.length === 0) throw new NotFoundException('resource.not_found');
 
       const suspendedIds = new Set(targetMemberships.map((m) => m.id));
-      const touchesSchoolAdmin = targetMemberships.some((m) => m.role === 'school_admin' || m.role === 'RT-02');
+      const touchesSchoolAdmin = targetMemberships.some((m) => isSchoolAdmin(m.role));
       if (touchesSchoolAdmin) {
         const remainingSchoolAdmins = new Set(
-          activeAdmins
-            .filter((a) => !suspendedIds.has(a.id) && (a.role === 'school_admin' || a.role === 'RT-02'))
-            .map((a) => a.user_id),
+          activeAdmins.filter((a) => !suspendedIds.has(a.id) && isSchoolAdmin(a.role)).map((a) => a.user_id),
         );
         if (remainingSchoolAdmins.size === 0) {
           throw new UnprocessableEntityException('iam.last_admin_lockout');
         }
       }
-      const touchesGroupAdmin = targetMemberships.some((m) => m.role === 'RT-01');
+      const touchesGroupAdmin = targetMemberships.some((m) => isGroupAdmin(m.role));
       if (touchesGroupAdmin) {
         const remainingAnyAdmins = new Set(activeAdmins.filter((a) => !suspendedIds.has(a.id)).map((a) => a.user_id));
         if (remainingAnyAdmins.size === 0) {
