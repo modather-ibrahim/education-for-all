@@ -1,8 +1,8 @@
 // CMP-04 Combobox — Arabic-normalised search, full keyboard, ARIA 1.2 combobox pattern.
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Combobox } from '../src/index.js';
+import { AppDirection, Combobox } from '../src/index.js';
 import { LOCALES, expectNoAxeViolations, renderIn } from './helpers.js';
 
 const OPTIONS = [
@@ -110,5 +110,68 @@ describe.each(LOCALES)('Combobox (%s)', (locale) => {
     await user.keyboard('{Escape}');
     expect(input).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+});
+
+describe.each(LOCALES)('Combobox label sync and blur (%s)', (locale) => {
+  const { label, empty } = COPY[locale];
+  const ui = (options: typeof OPTIONS, value: string | null, onChange = vi.fn<(v: string) => void>()) => (
+    <AppDirection locale={locale}>
+      <Combobox label={label} options={options} value={value} onChange={onChange} emptyText={empty} />
+    </AppDirection>
+  );
+  const input = () => screen.getByRole('combobox', { name: label }) as HTMLInputElement;
+
+  it('shows the new label when the options get new labels for the same selected value', () => {
+    const { rerender } = render(ui(OPTIONS, 's2'));
+    expect(input().value).toBe('مدرسة الاختبار');
+    const relabelled = OPTIONS.map((o) => (o.value === 's2' ? { ...o, label: 'School of Testing' } : o));
+    rerender(ui(relabelled, 's2'));
+    expect(input().value).toBe('School of Testing');
+  });
+
+  it('shows the label of the new option when value changes', () => {
+    const { rerender } = render(ui(OPTIONS, 's2'));
+    rerender(ui(OPTIONS, 's3'));
+    expect(input().value).toBe('Test Student');
+  });
+
+  it('is empty when value becomes null', () => {
+    const { rerender } = render(ui(OPTIONS, 's3'));
+    expect(input().value).toBe('Test Student');
+    rerender(ui(OPTIONS, null));
+    expect(input().value).toBe('');
+  });
+
+  it('blur without choosing reverts typed text to the selected label', async () => {
+    const user = userEvent.setup();
+    render(ui(OPTIONS, 's3'));
+    await user.click(input());
+    await user.clear(input());
+    await user.type(input(), 'xyz');
+    expect(input().value).toBe('xyz');
+    await user.tab();
+    expect(input().value).toBe('Test Student');
+  });
+
+  it('blur without choosing empties the text when value is null', async () => {
+    const user = userEvent.setup();
+    render(ui(OPTIONS, null));
+    await user.type(input(), 'xyz');
+    expect(input().value).toBe('xyz');
+    await user.tab();
+    expect(input().value).toBe('');
+  });
+
+  it('choosing with Enter then blurring keeps the chosen label and reports the value', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn<(v: string) => void>();
+    render(ui(OPTIONS, null, onChange));
+    await user.type(input(), 'test');
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledWith('s3');
+    expect(input().value).toBe('Test Student');
+    await user.tab();
+    expect(input().value).toBe('Test Student');
   });
 });

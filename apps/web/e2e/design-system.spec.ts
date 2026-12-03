@@ -154,3 +154,38 @@ test('system theme follows prefers-color-scheme: dark', async ({ browser }) => {
     await context.close();
   }
 });
+
+// DualDatePicker must not overflow at 360px; day buttons flex in width but keep WCAG 2.5.8 sizes.
+for (const lang of LANGS) {
+  for (const density of ['comfortable', 'compact'] as const) {
+    test.describe(`/design-system ${lang} ${density} at 360px`, () => {
+      test.use({ viewport: { width: 360, height: 800 } });
+
+      test('DualDatePicker grid fits, day buttons keep target sizes (Gregorian and Hijri)', async ({ page }) => {
+        await open(page, lang, 'light', density);
+        const section = page.locator('section#cmp-05');
+        const minHeight = density === 'comfortable' ? 44 : 32;
+        const check = async (which: string) => {
+          const table = section.locator('table[role="grid"]:visible');
+          await expect(table, which).toHaveCount(1);
+          const fit = await table.evaluate((t) => ({ sw: t.scrollWidth, cw: t.clientWidth }));
+          expect(fit.sw, `${which}: table scrollWidth ${fit.sw} vs clientWidth ${fit.cw}`).toBeLessThanOrEqual(fit.cw);
+          const buttons = table.locator('button');
+          const n = await buttons.count();
+          expect(n, `${which}: day buttons`).toBeGreaterThan(0);
+          for (let i = 0; i < n; i++) {
+            const box = await buttons.nth(i).boundingBox();
+            expect(box?.width ?? 0, `${which}: day ${i} width`).toBeGreaterThanOrEqual(24);
+            expect(box?.height ?? 0, `${which}: day ${i} height`).toBeGreaterThanOrEqual(24);
+            expect(box?.height ?? 0, `${which}: day ${i} height`).toBeGreaterThanOrEqual(minHeight);
+          }
+          const sec = await section.evaluate((s) => ({ sw: s.scrollWidth, cw: s.clientWidth }));
+          expect(sec.sw, `${which}: section scrollWidth ${sec.sw} vs clientWidth ${sec.cw}`).toBeLessThanOrEqual(sec.cw);
+        };
+        await check('Gregorian');
+        await section.getByRole('tab').nth(1).click();
+        await check('Hijri');
+      });
+    });
+  }
+}

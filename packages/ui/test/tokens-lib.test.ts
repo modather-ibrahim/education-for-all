@@ -77,7 +77,7 @@ const ADDITIONS: Record<string, readonly [string, string]> = {
   'color.action.on': ['#FFFFFF', '#111315'],
   'color.kin.on': ['#FFFFFF', '#111315'],
   'color.action.primary.hover': ['#084A4D', '#7FD3D2'],
-  'color.bg.raised': ['#FFFFFF', '#22262A'],
+  'color.bg.raised': ['#FFFFFF', '#2A2E33'],
 };
 const ALL_COLORS = { ...SPEC_COLORS, ...ADDITIONS };
 const KIN = ['teal', 'coral', 'indigo', 'amber', 'green', 'rose', 'slate', 'olive'].map((k) => `color.kin.${k}`);
@@ -216,6 +216,16 @@ describe('resolveColors on the real tokens.json', () => {
 
   it.each(Object.entries(ADDITIONS))('addition %s has its documented value', (name, [light, dark]) => {
     expect(resolved[name]).toEqual({ light, dark });
+  });
+
+  // Light raised stays #FFFFFF and so legitimately equals light surface (elevation there comes from shadow);
+  // the surface distinction is only demanded in dark, where elevation has no shadow.
+  it.each(THEMES)('%s theme: color.bg.raised differs from color.bg.sunken', (theme) => {
+    expect(resolved['color.bg.raised']?.[theme]).not.toBe(resolved['color.bg.sunken']?.[theme]);
+  });
+
+  it('dark theme: color.bg.raised differs from color.bg.surface', () => {
+    expect(resolved['color.bg.raised']?.dark).not.toBe(resolved['color.bg.surface']?.dark);
   });
 
   it('returns uppercase #RRGGBB values', () => {
