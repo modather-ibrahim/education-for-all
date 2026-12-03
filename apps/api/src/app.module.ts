@@ -9,8 +9,11 @@ import { AuthzController } from './controllers/authz.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
 import { FilesController } from './controllers/files.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { IamController } from './controllers/iam.controller.js';
+import { IdentityDocumentsController } from './controllers/identity-documents.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { SchoolsController } from './controllers/schools.controller.js';
+import { TrustController } from './controllers/trust.controller.js';
 import { AuthzGuard } from './auth/authz.guard.js';
 import { ResourcePolicyLoader } from './auth/resource-policy.loader.js';
 import { RoutePolicyVerifier } from './auth/route-policy.verifier.js';
@@ -32,7 +35,17 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [DiscoveryModule, ClsModule.forRoot({ global: true, middleware: { mount: true, generateId: true } })],
-      controllers: [HealthController, MeController, FilesController, SchoolsController, DocumentsController, AuthzController],
+      controllers: [
+        HealthController,
+        MeController,
+        FilesController,
+        SchoolsController,
+        DocumentsController,
+        AuthzController,
+        IamController,
+        IdentityDocumentsController,
+        TrustController,
+      ],
       providers: [
         { provide: CONFIG, useValue: deps.config },
         { provide: DATABASE, useValue: deps.database },

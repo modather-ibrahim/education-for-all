@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import type { SupportGrant } from '@pc/authz';
 import type { Database, TenantScope, TenantTx } from '@pc/db';
 import type { TenantId, UserId } from '@pc/ports';
 import { DATABASE } from '../tokens.js';
@@ -8,16 +9,20 @@ export interface MembershipRecord {
   readonly id: string;
   readonly role: string;
   readonly schoolId: string | null;
+  readonly assuranceLevel: number;
 }
 
 export interface Principal {
   readonly userId: UserId;
+  readonly sessionId: string;
   readonly email: string;
   readonly tenantId: TenantId;
   readonly roles: readonly string[];
   readonly memberships: readonly MembershipRecord[];
+  readonly assuranceLevel: 0 | 1 | 2 | 3;
   readonly hasMfa: boolean;
   readonly stepUpVerifiedAt?: Date;
+  readonly supportGrant?: SupportGrant;
   readonly enabledModules: readonly string[];
   readonly entitlements: readonly string[];
   readonly killSwitches: readonly string[];

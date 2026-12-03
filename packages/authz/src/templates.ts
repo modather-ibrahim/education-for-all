@@ -224,6 +224,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = Object.freeze([
         'iam.account.view',
         'iam.account.create',
         'iam.account.edit',
+        'iam.account.suspend',
         'iam.session.view',
         'iam.session.revoke',
         'authz.assignment.view',

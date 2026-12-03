@@ -28,9 +28,12 @@ export async function seedSynthetic(input: SeedInput): Promise<{ userId: string 
       userId = '';
     }
     await admin.withTenant(input.tenantId, async (tx) => {
-      await tx.execute(sql`insert into core_tenancy.tenants (tenant_id, code, name_ar, name_en, country_profile, region, created_by)
-        values (${input.tenantId}, ${input.tenantCode}, ${'مدارس اصطناعية ' + input.tenantCode}, ${'Synthetic ' + input.tenantCode}, ${input.countryProfile}, 'local', 'seed')
-        on conflict (tenant_id) do nothing`);
+      await tx.execute(sql`insert into core_tenancy.tenants (tenant_id, code, subdomain, name_ar, name_en, country_profile, region, created_by)
+        values (${input.tenantId}, ${input.tenantCode}, ${input.tenantCode}, ${'مدارس اصطناعية ' + input.tenantCode}, ${'Synthetic ' + input.tenantCode}, ${input.countryProfile}, 'local', 'seed')
+        on conflict (tenant_id) do update set subdomain = excluded.subdomain`);
+      await tx.execute(sql`insert into core_tenancy.tenant_directory (tenant_id, subdomain, country_profile, region)
+        values (${input.tenantId}, ${input.tenantCode}, ${input.countryProfile}, 'local')
+        on conflict (tenant_id) do update set subdomain = excluded.subdomain`);
       await tx.execute(sql`insert into core_tenancy.schools (tenant_id, id, name_ar, name_en, curriculum_profile, created_by)
         values (${input.tenantId}, ${input.school.id}, ${input.school.nameAr}, ${input.school.nameEn}, ${input.school.curriculum}, 'seed')
         on conflict do nothing`);

@@ -49,10 +49,12 @@ function makeGuard(opts: {
   const tenant = {
     principal: () => ({
       userId: 'user-1' as UserId,
+      sessionId: 'sess-1',
       email: 'admin@synthetic.test',
       tenantId: TENANT_ID,
       roles: opts.roles,
-      memberships: opts.roles.map((r, idx) => ({ id: `m-${idx}`, role: r, schoolId })),
+      memberships: opts.roles.map((r, idx) => ({ id: `m-${idx}`, role: r, schoolId, assuranceLevel: 0 })),
+      assuranceLevel: 0 as const,
       hasMfa: opts.hasMfa ?? true,
       stepUpVerifiedAt: opts.stepUpVerifiedAt,
       enabledModules: opts.enabledModules ?? ['config', 'tenancy', 'iam', 'authz', 'reports', 'hub', 'academic', 'attendance', 'wellbeing'],

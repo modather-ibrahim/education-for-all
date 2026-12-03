@@ -32,11 +32,36 @@ export class AuthzGuard implements CanActivate {
     const params = (req.params ?? {}) as Record<string, string | undefined>;
     const body = (req.body ?? {}) as Record<string, unknown>;
 
-    const roleAssignments = buildRoleAssignments(principal);
+    const baseAssignments = buildRoleAssignments(principal);
+    const hasActiveRt13 = baseAssignments.some((ra) => ra.templateId === 'RT-13');
+
+    if (policy.options?.allowCrossBranchSafeguarding && !hasActiveRt13) {
+      throw new ForbiddenException('authz.denied');
+    }
+
+    // F1: Cross-branch safeguarding override for active RT-13 leads (enforces MFA + Step-Up + written reason + audit).
+    const roleAssignments: RoleAssignment[] = policy.options?.allowCrossBranchSafeguarding
+      ? [
+          ...baseAssignments,
+          {
+            id: 'f1-cross-branch-safeguarding',
+            roleId: 'RT-13',
+            templateId: 'RT-13',
+            customPermissions: ['tenancy.identity_document.view_full'],
+            scope: 'T',
+            scopeTargetId: principal.tenantId,
+          },
+        ]
+      : baseAssignments;
+
     const assignedSchool = principal.memberships.find((m) => typeof m.schoolId === 'string' && m.schoolId.length > 0)?.schoolId;
     const targetUserId =
       (policy.options?.targetUserParam ? params[policy.options.targetUserParam] : undefined) ??
       (typeof body['targetUserId'] === 'string' ? body['targetUserId'] : undefined);
+    const purpose =
+      policy.options?.purposeBodyField && typeof body[policy.options.purposeBodyField] === 'string'
+        ? (body[policy.options.purposeBodyField] as string)
+        : undefined;
 
     const evaluateWith = (args: {
       readonly resourceId?: string;
@@ -51,8 +76,10 @@ export class AuthzGuard implements CanActivate {
           tenantId: principal.tenantId,
           hasMfa: principal.hasMfa,
           stepUpVerifiedAt: principal.stepUpVerifiedAt,
+          assuranceLevel: principal.assuranceLevel,
           roleAssignments,
           relationships: [],
+          supportGrant: principal.supportGrant,
         },
         resource: {
           type: policy.permission.split('.').slice(0, 2).join('.'),
@@ -74,6 +101,7 @@ export class AuthzGuard implements CanActivate {
           entitlements: principal.entitlements,
           killSwitches: principal.killSwitches,
           channel: 'api',
+          purpose,
           targetUserId,
           requestedSelfAction: Boolean(targetUserId && targetUserId === principal.userId),
           mfaRequiredForSensitiveRoles: this.config.profile !== 'lan',
@@ -86,18 +114,30 @@ export class AuthzGuard implements CanActivate {
       const loaded = resourceId ? await this.resourceLoader.load(policy.options.resourceLoader, resourceId) : { exists: false };
 
       if (!loaded.exists) {
-        const capabilityCheck = evaluateWith({
-          campusId: assignedSchool ?? '__NO_CAMPUS__',
-          state: 'published',
-          creatorId: '__CAPABILITY_PRECHECK__',
-        });
-        if (capabilityCheck.allowed) throw new NotFoundException('resource.not_found');
+        // R3 F1 fix: evaluate capability across ALL active assignment scopes deterministically (never only first membership).
+        const candidateCampuses = new Set<string>(
+          roleAssignments.map((ra) => ra.scopeTargetId).filter((id) => id !== '__UNASSIGNED_SCHOOL__'),
+        );
+        if (assignedSchool) candidateCampuses.add(assignedSchool);
+        if (candidateCampuses.size === 0) candidateCampuses.add('__NO_CAMPUS__');
+
+        const isCapable = [...candidateCampuses].some(
+          (campusId) =>
+            evaluateWith({
+              campusId,
+              state: 'published',
+              creatorId: '__CAPABILITY_PRECHECK__',
+            }).allowed,
+        );
+        if (isCapable) throw new NotFoundException('resource.not_found');
         throw new ForbiddenException('authz.denied');
       }
 
       const decision = evaluateWith({
         resourceId: loaded.id,
-        campusId: loaded.campusId ?? '__UNSCOPED_RESOURCE__',
+        campusId:
+          loaded.campusId ??
+          (policy.options.resourceLoader === 'support_grant' ? (assignedSchool ?? '__NO_CAMPUS__') : '__UNSCOPED_RESOURCE__'),
         state: loaded.state ?? policy.options.resourceState,
         creatorId: loaded.creatorId,
         ownerId: loaded.ownerId,
