@@ -21,9 +21,12 @@
     "guard:openapi": "pnpm --filter @pc/api run openapi:check",
     "guard:mermaid": "node tools/guards/mermaid-guard.mjs",
     "guard:authz-routes": "pnpm --filter @pc/authz run build && node tools/guards/authz-routes-guard.mjs",
-    "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid && pnpm guard:authz-routes",
+    "guard:contrast": "node tools/guards/contrast-guard.mjs",
+    "guard:tokens": "node tools/guards/tokens-guard.mjs",
+    "guard:all": "pnpm guard:static && pnpm guard:boundaries && pnpm guard:catalog && pnpm guard:i18n && pnpm guard:secrets && pnpm guard:licenses && pnpm guard:openapi && pnpm guard:mermaid && pnpm guard:authz-routes && pnpm guard:contrast && pnpm guard:tokens",
     "ci": "pnpm typecheck && pnpm lint && pnpm guard:all && pnpm test && pnpm test:integration",
     "guard:prove": "node tools/guards/prove-guards.mjs",
+    "test:e2e": "pnpm --filter @pc/web run test:e2e",
     "guard:rls": "pnpm --filter @pc/db exec node dist/admin/cli.js check"
   },
   "devDependencies": {

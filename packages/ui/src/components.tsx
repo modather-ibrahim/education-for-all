@@ -1,14 +1,10 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-/** Logical properties only (ps-/pe-/ms-/me-/start-/end-): the same markup works in RTL and LTR. */
-export function Button({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button {...props} className={`rounded-md bg-brand px-4 py-2 text-white font-bold hover:opacity-90 disabled:opacity-50 ${className}`} />;
-}
-
+/** A surface for grouped content (elevation 1 in light, lighter surface in dark — T108 §2.5). */
 export function Card({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <section className="rounded-[var(--radius-card)] border border-brand-soft bg-white p-6 shadow-sm">
-      <h2 className="mb-4 border-s-4 border-brand ps-3 text-xl font-bold text-ink">{title}</h2>
+    <section className="rounded-md border border-border-subtle bg-bg-surface p-lg [box-shadow:var(--elevation-1)]">
+      <h2 className="mb-md border-s-4 border-action-primary ps-sm text-title-md text-text-primary">{title}</h2>
       {children}
     </section>
   );

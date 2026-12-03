@@ -2,4 +2,24 @@
 @import '@pc/ui/tokens.css';
 @source '../../../packages/ui/src';
 
-html { font-family: var(--font-sans); color: var(--color-ink); }
+/* Base (T108 §3): one interface family, start-aligned, Arabic sets the scale; per-script line heights come from tokens. */
+html {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-bg-canvas);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+  text-align: start;
+}
+
+/* Numbers in grids, amounts and grades are tabular (T108 §3.1). */
+table,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
