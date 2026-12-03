@@ -33,6 +33,7 @@ Load the matching skill automatically for the domain you are working in:
 - `better-auth-core-iam` — Better Auth isolated in `core_iam` behind `AuthPort` + `F1`
 - `react-tanstack-rtl` — React 19 + Vite 8 + TanStack Router/Query + Tailwind v4 RTL + offline queue
 - `accessibility-wcag-arabic` — WCAG 2.2 AA bilingual (`ar`/`en`) + Radix `DirectionProvider`
+- `t108-design-system` — T108 tokens (3 layers, light/dark), Arabic/Latin typography, CMP-01..32, voice & 96-term dictionary
 - `playwright-e2e-pdf` — Playwright E2E + Arabic PDF rendering + concurrency (`1` lan / `2` cloud)
 - `cold-security-review` — Independent cold review checklist for sensitive domains
 - `tdd-spec-workflow` — Spec-driven TDD workflow and verification gates
