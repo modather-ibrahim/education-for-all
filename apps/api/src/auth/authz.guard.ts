@@ -113,7 +113,7 @@ export class AuthzGuard implements CanActivate {
       const resourceId = params[policy.options.resourceIdParam ?? policy.options.scopeParam ?? 'id'];
       const loaded = resourceId ? await this.resourceLoader.load(policy.options.resourceLoader, resourceId) : { exists: false };
 
-      if (!loaded.exists) {
+      const isCapablePrecheck = () => {
         // R3 F1 fix: evaluate capability across ALL active assignment scopes deterministically (never only first membership).
         const candidateCampuses = new Set<string>(
           roleAssignments.map((ra) => ra.scopeTargetId).filter((id) => id !== '__UNASSIGNED_SCHOOL__'),
@@ -121,7 +121,7 @@ export class AuthzGuard implements CanActivate {
         if (assignedSchool) candidateCampuses.add(assignedSchool);
         if (candidateCampuses.size === 0) candidateCampuses.add('__NO_CAMPUS__');
 
-        const isCapable = [...candidateCampuses].some(
+        return [...candidateCampuses].some(
           (campusId) =>
             evaluateWith({
               campusId,
@@ -129,8 +129,46 @@ export class AuthzGuard implements CanActivate {
               creatorId: '__CAPABILITY_PRECHECK__',
             }).allowed,
         );
-        if (isCapable) throw new NotFoundException('resource.not_found');
+      };
+
+      if (!loaded.exists) {
+        if (isCapablePrecheck()) throw new NotFoundException('resource.not_found');
         throw new ForbiddenException('authz.denied');
+      }
+
+      if (loaded.campusIds && loaded.campusIds.length > 0) {
+        const decisions = loaded.campusIds.map((cId) => ({
+          campusId: cId,
+          decision: evaluateWith({
+            resourceId: loaded.id,
+            campusId: cId,
+            state: loaded.state ?? policy.options?.resourceState,
+            creatorId: loaded.creatorId,
+            ownerId: loaded.ownerId,
+          }),
+        }));
+        const allowedSchoolIds = decisions
+          .filter((d) => d.decision.allowed && d.campusId !== '__UNSCOPED_RESOURCE__')
+          .map((d) => d.campusId);
+        const anyAllowed = decisions.some((d) => d.decision.allowed);
+        const tenantWide = evaluateWith({
+          resourceId: loaded.id,
+          campusId: '__TENANT_WIDE_PROBE__',
+          state: loaded.state ?? policy.options?.resourceState,
+          creatorId: loaded.creatorId,
+          ownerId: loaded.ownerId,
+        }).allowed;
+
+        if (!anyAllowed && !tenantWide) {
+          if (!isCapablePrecheck()) throw new ForbiddenException('authz.denied');
+          if (decisions.every((d) => d.decision.httpStatusHint === 404)) {
+            throw new NotFoundException('resource.not_found');
+          }
+          throw new ForbiddenException('authz.denied');
+        }
+
+        this.tenant.setAuthorizedTargetScope({ tenantWide, allowedSchoolIds });
+        return true;
       }
 
       const decision = evaluateWith({

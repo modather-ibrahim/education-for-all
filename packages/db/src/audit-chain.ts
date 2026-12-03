@@ -22,8 +22,9 @@ export interface AuditChainRowInput {
   readonly dataText: string;
 }
 
-/** Deterministic SHA-256 link calculation matching `app.audit_log_chain_hash()` in PostgreSQL. */
+/** Deterministic length-framed SHA-256 link calculation matching `app.audit_hash_payload()` in PostgreSQL. */
 export function computeAuditRowHash(row: AuditChainRowInput): string {
+  const frame = (v: string) => `${Buffer.byteLength(v, 'utf8')}:${v}`;
   const payload = [
     row.prevHash,
     row.seq,
@@ -34,7 +35,9 @@ export function computeAuditRowHash(row: AuditChainRowInput): string {
     row.action,
     row.subject,
     row.dataText,
-  ].join('|');
+  ]
+    .map(frame)
+    .join('|');
   return createHash('sha256').update(payload, 'utf8').digest('hex');
 }
 

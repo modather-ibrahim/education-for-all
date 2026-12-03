@@ -42,8 +42,13 @@ export class IdentityDocumentsController {
 
     const id = newId();
     const masked = maskIdentityNumber(body.number);
-    const ciphertext = encryptSensitiveString(body.number, this.config.authSecret);
-    const blindIdx = blindIndexValue(body.number, this.config.authSecret);
+    const ciphertext = encryptSensitiveString(
+      body.number,
+      this.config.authSecret,
+      'pc:tenancy:identity_doc:aes-256-gcm:v1',
+      p.tenantId,
+    );
+    const blindIdx = blindIndexValue(body.number, this.config.authSecret, p.tenantId);
 
     await this.tenant.transaction(async (tx) => {
       await tx.execute(sql`
@@ -148,7 +153,12 @@ export class IdentityDocumentsController {
       schoolId: row.school_id,
       docType: row.doc_type,
       numberMasked: row.number_masked,
-      numberPlaintext: decryptSensitiveString(row.number_ciphertext, this.config.authSecret),
+      numberPlaintext: decryptSensitiveString(
+        row.number_ciphertext,
+        this.config.authSecret,
+        'pc:tenancy:identity_doc:aes-256-gcm:v1',
+        p.tenantId,
+      ),
     };
   }
 
@@ -196,7 +206,12 @@ export class IdentityDocumentsController {
       schoolId: row.school_id,
       docType: row.doc_type,
       numberMasked: row.number_masked,
-      numberPlaintext: decryptSensitiveString(row.number_ciphertext, this.config.authSecret),
+      numberPlaintext: decryptSensitiveString(
+        row.number_ciphertext,
+        this.config.authSecret,
+        'pc:tenancy:identity_doc:aes-256-gcm:v1',
+        p.tenantId,
+      ),
     };
   }
 }

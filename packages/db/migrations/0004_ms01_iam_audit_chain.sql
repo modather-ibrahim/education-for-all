@@ -6,7 +6,9 @@ CREATE TABLE core_iam.mfa_factors (
   user_id text NOT NULL PRIMARY KEY REFERENCES core_iam."user" ("id") ON DELETE CASCADE,
   secret_ciphertext text NOT NULL,
   pending_ciphertext text,
+  pending_session_id text,
   enabled boolean NOT NULL DEFAULT false,
+  last_used_counter bigint,
   verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -128,6 +130,46 @@ GRANT SELECT, INSERT, UPDATE ON core_tenancy.support_access_grants TO app_role;
 --> statement-breakpoint
 
 -- 5. Tamper-evident append-only audit hash chain (NFR-AUD-01..06 / T110 §3.7).
+CREATE OR REPLACE FUNCTION app.audit_hash_field(val text) RETURNS text
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog
+AS $$
+  SELECT pg_catalog.octet_length(pg_catalog.convert_to(val, 'UTF8'))::text || ':' || val
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app.audit_hash_field(text) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app.audit_hash_field(text) TO migrator_role;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION app.audit_hash_payload(
+  p_prev_hash text,
+  p_seq bigint,
+  p_tenant_id uuid,
+  p_id uuid,
+  p_occurred_at timestamptz,
+  p_actor text,
+  p_action text,
+  p_subject text,
+  p_data jsonb
+) RETURNS text
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, app
+AS $$
+  SELECT app.audit_hash_field(p_prev_hash)
+    || '|' || app.audit_hash_field(p_seq::text)
+    || '|' || app.audit_hash_field(p_tenant_id::text)
+    || '|' || app.audit_hash_field(p_id::text)
+    || '|' || app.audit_hash_field(to_char(p_occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+    || '|' || app.audit_hash_field(p_actor)
+    || '|' || app.audit_hash_field(p_action)
+    || '|' || app.audit_hash_field(p_subject)
+    || '|' || app.audit_hash_field(p_data::text)
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app.audit_hash_payload(text, bigint, uuid, uuid, timestamptz, text, text, text, jsonb) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app.audit_hash_payload(text, bigint, uuid, uuid, timestamptz, text, text, text, jsonb) TO migrator_role;
+--> statement-breakpoint
 CREATE TABLE core_audit.audit_chain_heads (
   tenant_id uuid NOT NULL PRIMARY KEY,
   last_seq bigint NOT NULL DEFAULT 0,
@@ -139,21 +181,90 @@ ALTER TABLE core_audit.audit_chain_heads ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE core_audit.audit_chain_heads FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY tenant_isolation ON core_audit.audit_chain_heads AS PERMISSIVE FOR ALL TO app_role, migrator_role
+CREATE POLICY tenant_read ON core_audit.audit_chain_heads AS PERMISSIVE FOR SELECT TO app_role
+  USING (tenant_id = (select app.require_tenant()));
+--> statement-breakpoint
+CREATE POLICY tenant_isolation ON core_audit.audit_chain_heads AS PERMISSIVE FOR ALL TO migrator_role
   USING (tenant_id = (select app.require_tenant()))
   WITH CHECK (tenant_id = (select app.require_tenant()));
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON core_audit.audit_chain_heads TO app_role;
+GRANT SELECT ON core_audit.audit_chain_heads TO app_role;
 --> statement-breakpoint
 ALTER TABLE core_audit.audit_log
   ADD COLUMN seq bigint NOT NULL DEFAULT 0,
   ADD COLUMN prev_hash text NOT NULL DEFAULT 'GENESIS',
   ADD COLUMN row_hash text NOT NULL DEFAULT '';
 --> statement-breakpoint
+ALTER TABLE core_audit.audit_log DISABLE TRIGGER audit_log_append_only;
+--> statement-breakpoint
+ALTER TABLE core_audit.audit_log NO FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE core_audit.audit_chain_heads NO FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+DO $$
+DECLARE
+  v_tenant uuid;
+  v_row record;
+  v_seq bigint;
+  v_prev text;
+  v_payload text;
+  v_hash text;
+BEGIN
+  FOR v_tenant IN
+    SELECT DISTINCT tenant_id FROM core_audit.audit_log ORDER BY tenant_id
+  LOOP
+    v_seq := 0;
+    v_prev := 'GENESIS';
+    FOR v_row IN
+      SELECT id, occurred_at, actor, action, subject, data
+      FROM core_audit.audit_log
+      WHERE tenant_id = v_tenant
+      ORDER BY occurred_at ASC, id ASC
+    LOOP
+      v_seq := v_seq + 1;
+      v_payload := app.audit_hash_payload(
+        v_prev,
+        v_seq,
+        v_tenant,
+        v_row.id,
+        v_row.occurred_at,
+        v_row.actor,
+        v_row.action,
+        v_row.subject,
+        v_row.data
+      );
+      v_hash := encode(pg_catalog.sha256(pg_catalog.convert_to(v_payload, 'UTF8')), 'hex');
+
+      UPDATE core_audit.audit_log
+      SET seq = v_seq,
+          prev_hash = v_prev,
+          row_hash = v_hash
+      WHERE tenant_id = v_tenant AND id = v_row.id;
+
+      v_prev := v_hash;
+    END LOOP;
+
+    INSERT INTO core_audit.audit_chain_heads (tenant_id, last_seq, head_hash, updated_at)
+    VALUES (v_tenant, v_seq, v_prev, clock_timestamp())
+    ON CONFLICT (tenant_id) DO UPDATE
+      SET last_seq = excluded.last_seq,
+          head_hash = excluded.head_hash,
+          updated_at = excluded.updated_at;
+  END LOOP;
+END
+$$;
+--> statement-breakpoint
+ALTER TABLE core_audit.audit_log FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE core_audit.audit_chain_heads FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE core_audit.audit_log ENABLE TRIGGER audit_log_append_only;
+--> statement-breakpoint
 CREATE UNIQUE INDEX audit_log_tenant_seq_uq ON core_audit.audit_log (tenant_id, seq);
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION app.audit_log_chain_hash() RETURNS trigger
   LANGUAGE plpgsql
+  SECURITY DEFINER
   SET search_path = pg_catalog, core_audit, app
 AS $$
 DECLARE
@@ -177,15 +288,17 @@ BEGIN
   NEW.seq := v_last_seq + 1;
   NEW.prev_hash := v_head_hash;
 
-  v_payload := NEW.prev_hash
-    || '|' || NEW.seq::text
-    || '|' || NEW.tenant_id::text
-    || '|' || NEW.id::text
-    || '|' || to_char(NEW.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
-    || '|' || NEW.actor
-    || '|' || NEW.action
-    || '|' || NEW.subject
-    || '|' || NEW.data::text;
+  v_payload := app.audit_hash_payload(
+    NEW.prev_hash,
+    NEW.seq,
+    NEW.tenant_id,
+    NEW.id,
+    NEW.occurred_at,
+    NEW.actor,
+    NEW.action,
+    NEW.subject,
+    NEW.data
+  );
 
   NEW.row_hash := encode(pg_catalog.sha256(pg_catalog.convert_to(v_payload, 'UTF8')), 'hex');
 

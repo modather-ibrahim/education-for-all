@@ -10,6 +10,7 @@ export interface LoadedResourceMetadata {
   readonly exists: boolean;
   readonly id?: string;
   readonly campusId?: string;
+  readonly campusIds?: readonly string[];
   readonly creatorId?: string;
   readonly ownerId?: string;
   readonly state?: LoadedResourceState;
@@ -30,18 +31,21 @@ export class ResourcePolicyLoader {
 
     return this.tenant.transaction(async (tx) => {
       if (kind === 'user') {
-        const row = (
+        const rows = (
           await tx.execute<{ school_id: string | null }>(
             sql`select school_id from core_tenancy.memberships
                 where user_id = ${id} and status = 'active'
-                order by id asc limit 1`,
+                order by id asc`,
           )
-        ).rows[0];
-        if (!row) return { exists: false };
+        ).rows;
+        if (rows.length === 0) return { exists: false };
+        const campusIds = [...new Set(rows.map((r) => r.school_id ?? '__UNSCOPED_RESOURCE__'))];
+        const firstSchool = rows.find((r) => typeof r.school_id === 'string' && r.school_id.length > 0)?.school_id ?? undefined;
         return {
           exists: true,
           id,
-          campusId: row.school_id ?? undefined,
+          campusId: firstSchool,
+          campusIds,
         };
       }
 

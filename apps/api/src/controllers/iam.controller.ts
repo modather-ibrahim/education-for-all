@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   HttpCode,
   Inject,
   NotFoundException,
@@ -27,6 +28,8 @@ import {
 import { TenantContext } from '../infra/tenant-context.js';
 import { AUTH_PORT } from '../tokens.js';
 
+const STEP_UP_MAX_AGE_MS = 15 * 60_000;
+
 @ApiTags('iam')
 @ApiCookieAuth()
 @Controller({ path: 'iam', version: '1' })
@@ -42,7 +45,19 @@ export class IamController {
   @ZodResponse({ status: 200, type: TotpEnrollResponseDto })
   async enrollMfa() {
     const p = this.tenant.principal();
-    const res = await this.auth.enrollTotp(p.userId);
+    const alreadyEnabled = await this.auth.hasTotpEnabled(p.userId);
+    if (alreadyEnabled) {
+      const hasRecentStepUp =
+        p.hasMfa && p.stepUpVerifiedAt !== undefined && Date.now() - p.stepUpVerifiedAt.getTime() <= STEP_UP_MAX_AGE_MS;
+      if (!hasRecentStepUp) {
+        throw new ForbiddenException('iam.mfa_re_enroll_requires_step_up');
+      }
+    }
+
+    const res = await this.auth.enrollTotp(p.userId, {
+      sessionId: p.sessionId,
+      allowRotation: alreadyEnabled,
+    });
     await this.tenant.transaction(async (tx) => {
       await tx.execute(sql`
         insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
@@ -58,7 +73,10 @@ export class IamController {
   @ZodResponse({ status: 200, type: SessionSecurityResponseDto })
   async verifyMfa(@Body() body: TotpVerifyRequestDto) {
     const p = this.tenant.principal();
-    const ok = await this.auth.verifyMfa(p.userId, p.sessionId, body.code);
+    const ok = await this.auth.verifyMfa(p.userId, p.sessionId, body.code, {
+      sessionHasMfa: p.hasMfa,
+      sessionStepUpAt: p.stepUpVerifiedAt,
+    });
     if (!ok) throw new UnprocessableEntityException('iam.totp_invalid');
     await this.tenant.transaction(async (tx) => {
       await tx.execute(sql`
@@ -82,7 +100,10 @@ export class IamController {
       password: body.password,
       totpCode: body.totpCode,
     });
-    if (!ok) throw new UnauthorizedException('iam.step_up_invalid');
+    if (!ok) {
+      if (body.totpCode !== undefined) throw new UnprocessableEntityException('iam.totp_invalid');
+      throw new UnauthorizedException('iam.step_up_invalid');
+    }
     const now = new Date();
     await this.tenant.transaction(async (tx) => {
       await tx.execute(sql`
@@ -96,7 +117,7 @@ export class IamController {
     };
   }
 
-  /** FS-IAM-02 / AC-004: suspends membership + identity and revokes all sessions on the very next request. */
+  /** FS-IAM-02 / AC-004: suspends in-scope memberships inside this tenant and revokes tenant sessions if none remain active. */
   @Post('accounts/:userId/suspend')
   @RequirePermission('iam.account.suspend', {
     targetUserParam: 'userId',
@@ -107,35 +128,82 @@ export class IamController {
   @ZodResponse({ status: 200, type: SuspendAccountResponseDto })
   async suspendAccount(@Param('userId') targetUserId: string, @Body() body: SuspendAccountRequestDto) {
     const p = this.tenant.principal();
-    await this.tenant.transaction(async (tx, scope) => {
-      const targetRoles = (
-        await tx.execute<{ role: string }>(
-          sql`select role from core_tenancy.memberships where user_id = ${targetUserId} and status = 'active'`,
-        )
-      ).rows;
-      if (targetRoles.length === 0) throw new NotFoundException('resource.not_found');
+    const targetScope = this.tenant.authorizedTargetScope();
+    if (!targetScope || (!targetScope.tenantWide && targetScope.allowedSchoolIds.length === 0)) {
+      throw new ForbiddenException('authz.denied');
+    }
 
-      const isAdminTarget = targetRoles.some((r) => r.role === 'school_admin' || r.role === 'RT-02');
-      if (isAdminTarget) {
-        const countRow = (
-          await tx.execute<{ c: string }>(
-            sql`select count(distinct user_id)::text as c
-                from core_tenancy.memberships
-                where status = 'active' and role in ('school_admin', 'RT-02')`,
-          )
-        ).rows[0];
-        if (Number(countRow?.c ?? 0) <= 1) {
+    const remainingActiveInTenant = await this.tenant.transaction(async (tx, scope) => {
+      const activeAdmins = (
+        await tx.execute<{ id: string; user_id: string; role: string }>(sql`
+          select id, user_id, role
+          from core_tenancy.memberships
+          where status = 'active' and role in ('school_admin', 'RT-02', 'RT-01')
+          order by id asc
+          for update
+        `)
+      ).rows;
+
+      const targetMemberships = targetScope.tenantWide
+        ? (
+            await tx.execute<{ id: string; role: string }>(
+              sql`select id, role from core_tenancy.memberships where user_id = ${targetUserId} and status = 'active'`,
+            )
+          ).rows
+        : (
+            await tx.execute<{ id: string; role: string }>(
+              sql`select id, role from core_tenancy.memberships
+                  where user_id = ${targetUserId}
+                    and status = 'active'
+                    and school_id in (${sql.join(
+                      targetScope.allowedSchoolIds.map((id) => sql`${id}::uuid`),
+                      sql`, `,
+                    )})`,
+            )
+          ).rows;
+
+      if (targetMemberships.length === 0) throw new NotFoundException('resource.not_found');
+
+      const suspendedIds = new Set(targetMemberships.map((m) => m.id));
+      const touchesSchoolAdmin = targetMemberships.some((m) => m.role === 'school_admin' || m.role === 'RT-02');
+      if (touchesSchoolAdmin) {
+        const remainingSchoolAdmins = new Set(
+          activeAdmins
+            .filter((a) => !suspendedIds.has(a.id) && (a.role === 'school_admin' || a.role === 'RT-02'))
+            .map((a) => a.user_id),
+        );
+        if (remainingSchoolAdmins.size === 0) {
+          throw new UnprocessableEntityException('iam.last_admin_lockout');
+        }
+      }
+      const touchesGroupAdmin = targetMemberships.some((m) => m.role === 'RT-01');
+      if (touchesGroupAdmin) {
+        const remainingAnyAdmins = new Set(activeAdmins.filter((a) => !suspendedIds.has(a.id)).map((a) => a.user_id));
+        if (remainingAnyAdmins.size === 0) {
           throw new UnprocessableEntityException('iam.last_admin_lockout');
         }
       }
 
+      const idSql = sql.join(
+        targetMemberships.map((m) => sql`${m.id}::uuid`),
+        sql`, `,
+      );
       await tx.execute(sql`
         update core_tenancy.memberships
         set status = 'suspended', suspended_at = now(), suspended_reason = ${body.reason}, updated_at = now()
-        where user_id = ${targetUserId} and status = 'active'
+        where id in (${idSql}) and status = 'active'
       `);
 
-      const auditData = JSON.stringify({ reason: body.reason });
+      const remRow = (
+        await tx.execute<{ c: string }>(
+          sql`select count(*)::text as c from core_tenancy.memberships where user_id = ${targetUserId} and status = 'active'`,
+        )
+      ).rows[0];
+
+      const auditData = JSON.stringify({
+        reason: body.reason,
+        membershipIds: targetMemberships.map((m) => m.id),
+      });
       await tx.execute(sql`
         insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
         values ((select app.require_tenant()), ${newId()}, ${p.userId}, 'iam.account.suspended', ${targetUserId}, ${auditData}::jsonb)
@@ -147,9 +215,13 @@ export class IamController {
         aggregateId: targetUserId,
         payload: { userId: targetUserId, reason: body.reason },
       });
+
+      return Number(remRow?.c ?? 0);
     });
 
-    await this.auth.suspendUser(targetUserId as UserId, body.reason);
+    if (remainingActiveInTenant === 0) {
+      await this.auth.revokeUserTenantSessions(targetUserId as UserId, p.tenantId, body.reason);
+    }
     return { userId: targetUserId, status: 'suspended' as const };
   }
 
@@ -164,15 +236,34 @@ export class IamController {
   @ZodResponse({ status: 200, type: GuardianAssuranceResponseDto })
   async updateGuardianAssurance(@Param('userId') targetUserId: string, @Body() body: UpdateGuardianAssuranceRequestDto) {
     const p = this.tenant.principal();
+    const targetScope = this.tenant.authorizedTargetScope();
+    if (!targetScope || (!targetScope.tenantWide && targetScope.allowedSchoolIds.length === 0)) {
+      throw new ForbiddenException('authz.denied');
+    }
+
     await this.tenant.transaction(async (tx) => {
-      const updated = (
-        await tx.execute<{ id: string }>(sql`
-          update core_tenancy.memberships
-          set assurance_level = ${body.assuranceLevel}, updated_at = now()
-          where user_id = ${targetUserId} and status = 'active'
-          returning id
-        `)
-      ).rows;
+      const updated = targetScope.tenantWide
+        ? (
+            await tx.execute<{ id: string }>(sql`
+              update core_tenancy.memberships
+              set assurance_level = ${body.assuranceLevel}, updated_at = now()
+              where user_id = ${targetUserId} and status = 'active'
+              returning id
+            `)
+          ).rows
+        : (
+            await tx.execute<{ id: string }>(sql`
+              update core_tenancy.memberships
+              set assurance_level = ${body.assuranceLevel}, updated_at = now()
+              where user_id = ${targetUserId}
+                and status = 'active'
+                and school_id in (${sql.join(
+                  targetScope.allowedSchoolIds.map((id) => sql`${id}::uuid`),
+                  sql`, `,
+                )})
+              returning id
+            `)
+          ).rows;
       if (updated.length === 0) throw new NotFoundException('resource.not_found');
 
       const auditData = JSON.stringify({ assuranceLevel: body.assuranceLevel, evidenceRef: body.evidenceRef });

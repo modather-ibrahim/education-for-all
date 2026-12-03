@@ -12,6 +12,11 @@ export interface MembershipRecord {
   readonly assuranceLevel: number;
 }
 
+export interface AuthorizedTargetScope {
+  readonly tenantWide: boolean;
+  readonly allowedSchoolIds: readonly string[];
+}
+
 export interface Principal {
   readonly userId: UserId;
   readonly sessionId: string;
@@ -50,6 +55,14 @@ export class TenantContext {
     const p = this.cls.get<Principal | undefined>('principal');
     if (!p) throw new Error('no authenticated principal in context');
     return p;
+  }
+
+  setAuthorizedTargetScope(scope: AuthorizedTargetScope): void {
+    this.cls.set('authorizedTargetScope', scope);
+  }
+
+  authorizedTargetScope(): AuthorizedTargetScope | undefined {
+    return this.cls.get<AuthorizedTargetScope | undefined>('authorizedTargetScope');
   }
 
   /** Runs `fn` in a tenant transaction and exposes it to nested services via CLS (`currentTx()`). */

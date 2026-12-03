@@ -4,7 +4,15 @@ import { betterAuth } from 'better-auth';
 import { verifyPassword } from 'better-auth/crypto';
 import { createIdentityPool, type IdentityPool } from '@pc/db/iam';
 import { newId, type AuthPort, type AuthSession, type UserId } from '@pc/ports';
-import { buildOtpAuthUri, decryptSensitiveString, encryptSensitiveString, generateBase32Secret, verifyTotpCode } from './totp.js';
+import {
+  buildOtpAuthUri,
+  decryptSensitiveString,
+  encryptSensitiveString,
+  generateBase32Secret,
+  verifyTotpCodeWithCounter,
+} from './totp.js';
+
+const STEP_UP_MAX_AGE_MS = 15 * 60_000;
 
 export interface BetterAuthAdapterOptions {
   readonly authDbUrl: string;
@@ -128,18 +136,44 @@ export class BetterAuthAdapter implements AuthPort {
     return result.user.id as UserId;
   }
 
-  async enrollTotp(userId: UserId): Promise<{ secret: string; otpauthUri: string }> {
+  async enrollTotp(
+    userId: UserId,
+    options?: { readonly sessionId?: string; readonly allowRotation?: boolean },
+  ): Promise<{ secret: string; otpauthUri: string }> {
+    const existingRes = await this.#pool.query<{ enabled: boolean }>(
+      `SELECT enabled FROM core_iam.mfa_factors WHERE user_id = $1`,
+      [userId],
+    );
+    const alreadyEnabled = Boolean(existingRes.rows[0]?.enabled);
+    if (alreadyEnabled && (!options?.allowRotation || !options.sessionId)) {
+      throw new Error('iam.mfa_re_enroll_requires_step_up');
+    }
+
     const userRes = await this.#pool.query<{ email: string }>(`SELECT email FROM core_iam."user" WHERE id = $1`, [userId]);
     const email = userRes.rows[0]?.email ?? `${userId}@platform.local`;
     const secret = generateBase32Secret();
     const cipher = encryptSensitiveString(secret, this.#secret);
+    const pendingSessionId = options?.sessionId ?? null;
 
-    await this.#pool.query(
-      `INSERT INTO core_iam.mfa_factors (user_id, secret_ciphertext, pending_ciphertext, enabled, updated_at)
-       VALUES ($1, $2, $2, false, CURRENT_TIMESTAMP)
-       ON CONFLICT (user_id) DO UPDATE SET pending_ciphertext = excluded.pending_ciphertext, updated_at = CURRENT_TIMESTAMP`,
-      [userId, cipher],
-    );
+    if (alreadyEnabled) {
+      await this.#pool.query(
+        `UPDATE core_iam.mfa_factors
+         SET pending_ciphertext = $2, pending_session_id = $3, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND enabled = true`,
+        [userId, cipher, pendingSessionId],
+      );
+    } else {
+      await this.#pool.query(
+        `INSERT INTO core_iam.mfa_factors (user_id, secret_ciphertext, pending_ciphertext, pending_session_id, enabled, updated_at)
+         VALUES ($1, $2, $2, $3, false, CURRENT_TIMESTAMP)
+         ON CONFLICT (user_id) DO UPDATE
+           SET pending_ciphertext = excluded.pending_ciphertext,
+               pending_session_id = excluded.pending_session_id,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE core_iam.mfa_factors.enabled = false`,
+        [userId, cipher, pendingSessionId],
+      );
+    }
 
     return { secret, otpauthUri: buildOtpAuthUri(email, secret) };
   }
@@ -148,42 +182,108 @@ export class BetterAuthAdapter implements AuthPort {
     return this.verifyMfa(userId, sessionId, code);
   }
 
-  async verifyMfa(userId: UserId, sessionId: string, code: string): Promise<boolean> {
+  async verifyMfa(
+    userId: UserId,
+    sessionId: string,
+    code: string,
+    options?: { readonly sessionHasMfa?: boolean; readonly sessionStepUpAt?: Date },
+  ): Promise<boolean> {
     const factorRes = await this.#pool.query<{
       secret_ciphertext: string;
       pending_ciphertext: string | null;
+      pending_session_id: string | null;
       enabled: boolean;
+      last_used_counter: string | null;
     }>(
-      `SELECT secret_ciphertext, pending_ciphertext, enabled FROM core_iam.mfa_factors WHERE user_id = $1`,
+      `SELECT secret_ciphertext, pending_ciphertext, pending_session_id, enabled, last_used_counter::text AS last_used_counter
+       FROM core_iam.mfa_factors WHERE user_id = $1`,
       [userId],
     );
     const factor = factorRes.rows[0];
     if (!factor) return false;
 
-    const candidateCipher = !factor.enabled && factor.pending_ciphertext ? factor.pending_ciphertext : factor.secret_ciphertext;
-    let verified = verifyTotpCode(decryptSensitiveString(candidateCipher, this.#secret), code);
-    let promotedPending = false;
-    if (!verified && factor.pending_ciphertext && factor.pending_ciphertext !== candidateCipher) {
-      verified = verifyTotpCode(decryptSensitiveString(factor.pending_ciphertext, this.#secret), code);
-      promotedPending = verified;
-    }
-    if (!verified) return false;
+    if (!factor.enabled) {
+      const candidateCipher = factor.pending_ciphertext ?? factor.secret_ciphertext;
+      const matchedCounter = verifyTotpCodeWithCounter(decryptSensitiveString(candidateCipher, this.#secret), code);
+      if (matchedCounter === null) return false;
 
-    if (!factor.enabled || promotedPending) {
-      const activeCipher = factor.pending_ciphertext ?? factor.secret_ciphertext;
-      await this.#pool.query(
+      const promoted = await this.#pool.query(
         `UPDATE core_iam.mfa_factors
-         SET secret_ciphertext = $2, pending_ciphertext = NULL, enabled = true, verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-         WHERE user_id = $1`,
-        [userId, activeCipher],
+         SET secret_ciphertext = $2,
+             pending_ciphertext = NULL,
+             pending_session_id = NULL,
+             enabled = true,
+             last_used_counter = $3,
+             verified_at = CURRENT_TIMESTAMP,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND enabled = false`,
+        [userId, candidateCipher, matchedCounter],
       );
+      if (promoted.rowCount !== 1) return false;
+
+      await this.#pool.query(
+        `UPDATE core_iam.session_security SET mfa_verified = true, last_activity_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND user_id = $2`,
+        [sessionId, userId],
+      );
+      return true;
     }
 
-    await this.#pool.query(
-      `UPDATE core_iam.session_security SET mfa_verified = true, last_activity_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND user_id = $2`,
-      [sessionId, userId],
-    );
-    return true;
+    const activeCounter = verifyTotpCodeWithCounter(decryptSensitiveString(factor.secret_ciphertext, this.#secret), code);
+    if (activeCounter !== null) {
+      const claimed = await this.#pool.query(
+        `UPDATE core_iam.mfa_factors
+         SET last_used_counter = $2, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND enabled = true AND (last_used_counter IS NULL OR last_used_counter < $2)`,
+        [userId, activeCounter],
+      );
+      if (claimed.rowCount !== 1) return false;
+
+      await this.#pool.query(
+        `UPDATE core_iam.session_security SET mfa_verified = true, last_activity_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND user_id = $2`,
+        [sessionId, userId],
+      );
+      return true;
+    }
+
+    if (factor.pending_ciphertext && factor.pending_session_id === sessionId) {
+      const secRes = await this.#pool.query<{ mfa_verified: boolean; step_up_verified_at: Date | null }>(
+        `SELECT mfa_verified, step_up_verified_at FROM core_iam.session_security WHERE session_id = $1 AND user_id = $2`,
+        [sessionId, userId],
+      );
+      const sec = secRes.rows[0];
+      const sessionHasMfa = Boolean(sec?.mfa_verified || options?.sessionHasMfa);
+      const effectiveStepUpAt = sec?.step_up_verified_at ?? options?.sessionStepUpAt;
+      const recentStepUp =
+        effectiveStepUpAt !== undefined &&
+        effectiveStepUpAt !== null &&
+        Date.now() - new Date(effectiveStepUpAt).getTime() <= STEP_UP_MAX_AGE_MS;
+
+      if (sessionHasMfa && recentStepUp) {
+        const pendingCounter = verifyTotpCodeWithCounter(decryptSensitiveString(factor.pending_ciphertext, this.#secret), code);
+        if (pendingCounter !== null) {
+          const rotated = await this.#pool.query(
+            `UPDATE core_iam.mfa_factors
+             SET secret_ciphertext = pending_ciphertext,
+                 pending_ciphertext = NULL,
+                 pending_session_id = NULL,
+                 last_used_counter = $2,
+                 verified_at = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND pending_session_id = $3 AND pending_ciphertext IS NOT NULL`,
+            [userId, pendingCounter, sessionId],
+          );
+          if (rotated.rowCount !== 1) return false;
+
+          await this.#pool.query(
+            `UPDATE core_iam.session_security SET mfa_verified = true, last_activity_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND user_id = $2`,
+            [sessionId, userId],
+          );
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   async verifyStepUp(userId: UserId, sessionId: string, input: { password?: string; totpCode?: string }): Promise<boolean> {
@@ -195,9 +295,17 @@ export class BetterAuthAdapter implements AuthPort {
 
     let ok = false;
     if (factor?.enabled) {
-      // Prevent password-only step-up downgrade once TOTP is enrolled.
+      // Prevent password-only step-up downgrade once TOTP is enrolled, and enforce TOTP single-use counter.
       if (!input.totpCode) return false;
-      ok = verifyTotpCode(decryptSensitiveString(factor.secret_ciphertext, this.#secret), input.totpCode);
+      const matchedCounter = verifyTotpCodeWithCounter(decryptSensitiveString(factor.secret_ciphertext, this.#secret), input.totpCode);
+      if (matchedCounter === null) return false;
+      const claimed = await this.#pool.query(
+        `UPDATE core_iam.mfa_factors
+         SET last_used_counter = $2, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND enabled = true AND (last_used_counter IS NULL OR last_used_counter < $2)`,
+        [userId, matchedCounter],
+      );
+      ok = claimed.rowCount === 1;
     } else if (input.password) {
       const accRes = await this.#pool.query<{ password: string | null }>(
         `SELECT password FROM core_iam."account" WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`,
@@ -235,6 +343,15 @@ export class BetterAuthAdapter implements AuthPort {
     await this.#pool.query(
       `UPDATE core_iam.session_security SET revoked_at = CURRENT_TIMESTAMP, revoke_reason = 'session_revoked' WHERE session_id = $1 AND revoked_at IS NULL`,
       [sessionId],
+    );
+  }
+
+  async revokeUserTenantSessions(userId: UserId, tenantId: string, reason = 'revoked'): Promise<void> {
+    await this.#pool.query(
+      `UPDATE core_iam.session_security
+       SET revoked_at = CURRENT_TIMESTAMP, revoke_reason = $3
+       WHERE user_id = $1 AND bound_tenant_id = $2::uuid AND revoked_at IS NULL`,
+      [userId, tenantId, reason],
     );
   }
 

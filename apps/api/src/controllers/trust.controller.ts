@@ -57,13 +57,16 @@ export class TrustController {
       ).rows[0];
       if (!supportMember) throw new NotFoundException('resource.not_found');
 
-      const modulesLiteral = `{${body.modules.map((m) => `"${m.replace(/"/g, '')}"`).join(',')}}`;
+      const modulesSql = sql.join(
+        body.modules.map((m) => sql`${m}`),
+        sql`, `,
+      );
       await tx.execute(sql`
         insert into core_tenancy.support_access_grants
           (tenant_id, id, support_user_id, requested_by, approved_by, status, modules, reason, valid_until, created_by)
         values
           ((select app.require_tenant()), ${id}, ${body.supportUserId}, ${body.supportUserId}, ${p.userId},
-           'active', ${modulesLiteral}::text[], ${body.reason}, ${validUntil.toISOString()}::timestamptz, ${p.userId})
+           'active', ARRAY[${modulesSql}]::text[], ${body.reason}, ${validUntil.toISOString()}::timestamptz, ${p.userId})
       `);
 
       const auditData = JSON.stringify({

@@ -1717,7 +1717,27 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1
+              "enum": [
+                "academic",
+                "admissions",
+                "ai",
+                "attendance",
+                "authz",
+                "calendar",
+                "config",
+                "family",
+                "finance",
+                "govx",
+                "hub",
+                "iam",
+                "inspection",
+                "notify",
+                "reports",
+                "tenancy",
+                "transport",
+                "trust",
+                "workflow"
+              ]
             }
           },
           "durationHours": {

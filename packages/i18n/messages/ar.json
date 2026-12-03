@@ -34,6 +34,7 @@
   "errors.auth.session_idle_expired": "انتهت جلستك بسبب عدم النشاط. سجّل دخولك مجدداً.",
   "errors.authz.denied": "لا تملك صلاحية لتنفيذ هذا الإجراء.",
   "errors.iam.totp_invalid": "رمز التحقق المؤقت غير صحيح.",
+  "errors.iam.mfa_re_enroll_requires_step_up": "أكّد هويتك برفع التحقق قبل تدوير المصادقة الثنائية.",
   "errors.iam.step_up_invalid": "تعذّر تأكيد هويتك لرفع التحقق.",
   "errors.iam.last_admin_lockout": "لا يمكن تعليق آخر مسؤول نشط في المدرسة.",
   "errors.trust.support_access_duration_exceeded": "لا يجوز أن تتجاوز مدة وصول الدعم 72 ساعة.",

@@ -218,6 +218,11 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
   const rt01User = { email: 'group.rt01@synthetic.test', password: 'synthetic-password-rt01', name: 'Group Admin RT01' };
   const rt21User = { email: 'dpo.rt21@synthetic.test', password: 'synthetic-password-rt21', name: 'DPO RT21' };
   const rt22User = { email: 'auditor.rt22@synthetic.test', password: 'synthetic-password-rt22', name: 'Auditor RT22' };
+  const mfaTakeoverUser = { email: 'mfa.takeover@synthetic.test', password: 'synthetic-password-takeover', name: 'MFA Takeover Target' };
+  const multiTenantUser = { email: 'multi.tenant@synthetic.test', password: 'synthetic-password-multit', name: 'Multi Tenant User' };
+  let multiTenantUserId: string;
+  const campusBOnlyUser = { email: 'campus.b.only@synthetic.test', password: 'synthetic-password-camponlyb', name: 'Campus B Only User' };
+  let campusBOnlyUserId: string;
 
   let sharedIdentityDocId: string;
 
@@ -242,6 +247,9 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
     const rt01Id = await h.auth.createUserWithPassword(rt01User);
     const rt21Id = await h.auth.createUserWithPassword(rt21User);
     const rt22Id = await h.auth.createUserWithPassword(rt22User);
+    const mfaTakeoverId = await h.auth.createUserWithPassword(mfaTakeoverUser);
+    multiTenantUserId = await h.auth.createUserWithPassword(multiTenantUser);
+    campusBOnlyUserId = await h.auth.createUserWithPassword(campusBOnlyUser);
 
     schoolBInTenantA = newId();
     const adminDb = createDatabase({ url: h.urls.migrator, max: 1 });
@@ -269,13 +277,18 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
                (${SYNTHETIC.tenantA}, ${newId()}, ${dualCampusId}, 'RT-15', ${schoolBInTenantA}, 'test'),
                (${SYNTHETIC.tenantA}, ${newId()}, ${rt01Id}, 'RT-01', ${SCHOOLS.a}, 'test'),
                (${SYNTHETIC.tenantA}, ${newId()}, ${rt21Id}, 'RT-21', ${SCHOOLS.a}, 'test'),
-               (${SYNTHETIC.tenantA}, ${newId()}, ${rt22Id}, 'RT-22', ${SCHOOLS.a}, 'test')
+               (${SYNTHETIC.tenantA}, ${newId()}, ${rt22Id}, 'RT-22', ${SCHOOLS.a}, 'test'),
+               (${SYNTHETIC.tenantA}, ${newId()}, ${mfaTakeoverId}, 'RT-04', ${SCHOOLS.a}, 'test'),
+               (${SYNTHETIC.tenantA}, ${newId()}, ${multiTenantUserId}, 'RT-08', ${SCHOOLS.a}, 'test'),
+               (${SYNTHETIC.tenantA}, ${newId()}, ${multiTenantUserId}, 'guardian', ${schoolBInTenantA}, 'test'),
+               (${SYNTHETIC.tenantA}, ${newId()}, ${campusBOnlyUserId}, 'RT-08', ${schoolBInTenantA}, 'test')
       `);
     });
     await adminDb.withTenant(SYNTHETIC.tenantB, async (tx) => {
       await tx.execute(sql`
         insert into core_tenancy.memberships (tenant_id, id, user_id, role, school_id, created_by)
-        values (${SYNTHETIC.tenantB}, ${newId()}, ${safeguardingTenantBId}, 'RT-13', ${SCHOOLS.b}, 'test')
+        values (${SYNTHETIC.tenantB}, ${newId()}, ${safeguardingTenantBId}, 'RT-13', ${SCHOOLS.b}, 'test'),
+               (${SYNTHETIC.tenantB}, ${newId()}, ${multiTenantUserId}, 'RT-08', ${SCHOOLS.b}, 'test')
       `);
     });
     await adminDb.close();
@@ -332,13 +345,23 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
     });
     expect([400, 401, 422]).toContain(badVerify.status);
 
+    const now = Date.now();
+    const initialCode = generateTotp(secret, now - 30_000);
     const validVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
       method: 'POST',
       headers: as(cookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
-      body: JSON.stringify({ code: generateTotp(secret) }),
+      body: JSON.stringify({ code: initialCode }),
     });
     expect(validVerify.status).toBe(200);
     expect(await json(validVerify)).toMatchObject({ mfaVerified: true });
+
+    // S2-H2: Replaying the exact same TOTP code on mfa/verify must fail (422).
+    const replayVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
+      method: 'POST',
+      headers: as(cookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ code: initialCode }),
+    });
+    expect(replayVerify.status).toBe(422);
 
     const sensitiveAfter = await fetch(`${h.base}/v1/authz/explain`, {
       method: 'POST',
@@ -367,15 +390,32 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
     });
     expect(supportBeforeStepUp.status).toBe(403);
 
+    // Password-only downgrade on step-up must be rejected once TOTP is enabled (401).
+    const passwordDowngrade = await fetch(`${h.base}/v1/iam/step-up`, {
+      method: 'POST',
+      headers: as(cookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ password: mfaEnrollUser.password }),
+    });
+    expect(passwordDowngrade.status).toBe(401);
+
+    const stepUpCode = generateTotp(secret, now);
     const stepUpRes = await fetch(`${h.base}/v1/iam/step-up`, {
       method: 'POST',
       headers: as(cookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
-      body: JSON.stringify({ totpCode: generateTotp(secret) }),
+      body: JSON.stringify({ totpCode: stepUpCode }),
     });
     expect(stepUpRes.status).toBe(200);
     const stepUpBody = await json(stepUpRes);
     expect(stepUpBody.mfaVerified).toBe(true);
     expect(typeof stepUpBody.stepUpVerifiedAt).toBe('string');
+
+    // S2-H2: Replaying the exact same TOTP code on step-up must fail (422).
+    const replayStepUp = await fetch(`${h.base}/v1/iam/step-up`, {
+      method: 'POST',
+      headers: as(cookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ totpCode: stepUpCode }),
+    });
+    expect(replayStepUp.status).toBe(422);
 
     const meAfterStepUp = await fetch(`${h.base}/v1/me`, { headers: as(cookie, SYNTHETIC.tenantA) });
     expect(await json(meAfterStepUp)).toMatchObject({ hasMfa: true, stepUpActive: true });
@@ -678,6 +718,28 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
     });
     expect(forbiddenModule.status).toBe(422);
 
+    // S2-H1: Array literal injection smuggling 'wellbeing' inside free-text elements must be rejected (422) with zero DB insert.
+    const injectedModule = await fetch(`${h.base}/v1/trust/support-access`, {
+      method: 'POST',
+      headers: as(adminMfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        supportUserId,
+        modules: ['a\\', ',wellbeing,\\', 'b'],
+        durationHours: 4,
+        reason: 'Array literal injection guard check',
+      }),
+    });
+    expect(injectedModule.status).toBe(422);
+    const injDb = createDatabase({ url: h.urls.migrator, max: 1 });
+    const injCount = await injDb.withTenant(SYNTHETIC.tenantA, async (tx) => {
+      const r = await tx.execute<{ c: string }>(
+        sql`select count(*)::text as c from core_tenancy.support_access_grants where reason = 'Array literal injection guard check'`,
+      );
+      return Number(r.rows[0]?.c ?? 0);
+    });
+    await injDb.close();
+    expect(injCount).toBe(0);
+
     // Valid grant for ['config'], 4h -> 201
     const createGrant = await fetch(`${h.base}/v1/trust/support-access`, {
       method: 'POST',
@@ -750,5 +812,138 @@ describe('MS-01 Slice 2: IAM, BFF, F1 Identity Documents, and Support Access (pr
       headers: as(guardCookie, SYNTHETIC.tenantA),
     });
     expect(guardVerify.status).toBe(403);
+  });
+
+  it('j) S2-B1: blocks MFA re-enrollment & takeover from password-only sessions while preserving owner factor and step-up rotation', async () => {
+    const now = Date.now();
+    const ownerCookie1 = await signIn(h.base, mfaTakeoverUser);
+    const initialEnroll = await fetch(`${h.base}/v1/iam/mfa/enroll`, {
+      method: 'POST',
+      headers: as(ownerCookie1, SYNTHETIC.tenantA),
+    });
+    expect(initialEnroll.status).toBe(200);
+    const { secret: origSecret } = (await json(initialEnroll)) as { secret: string };
+
+    const initialVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
+      method: 'POST',
+      headers: as(ownerCookie1, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ code: generateTotp(origSecret, now - 30_000) }),
+    });
+    expect(initialVerify.status).toBe(200);
+
+    // Password-only session for an account that ALREADY has TOTP enabled:
+    const attackerCookie = await signIn(h.base, mfaTakeoverUser);
+    const meAttacker = await json(await fetch(`${h.base}/v1/me`, { headers: as(attackerCookie, SYNTHETIC.tenantA) }));
+    const sensitiveDenied = await fetch(`${h.base}/v1/authz/explain`, {
+      method: 'POST',
+      headers: as(attackerCookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        targetUserId: meAttacker.userId,
+        resourceType: 'tenancy.student',
+        action: 'tenancy.student.view',
+      }),
+    });
+    expect(sensitiveDenied.status).toBe(403);
+
+    // Must be rejected with 403 on mfa/enroll.
+    const takeoverEnroll = await fetch(`${h.base}/v1/iam/mfa/enroll`, {
+      method: 'POST',
+      headers: as(attackerCookie, SYNTHETIC.tenantA),
+    });
+    expect(takeoverEnroll.status).toBe(403);
+
+    // Attacker trying mfa/verify with arbitrary secret must fail (422) and session stays hasMfa: false.
+    const takeoverVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
+      method: 'POST',
+      headers: as(attackerCookie, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ code: generateTotp('JBSWY3DPEHPK3PXP', now) }),
+    });
+    expect(takeoverVerify.status).toBe(422);
+    const meStillNoMfa = await json(await fetch(`${h.base}/v1/me`, { headers: as(attackerCookie, SYNTHETIC.tenantA) }));
+    expect(meStillNoMfa.hasMfa).toBe(false);
+
+    // Legitimate owner's original secret still works (200) and completes step-up + authorized rotation.
+    const ownerCookie2 = await signIn(h.base, mfaTakeoverUser);
+    const ownerVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
+      method: 'POST',
+      headers: as(ownerCookie2, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ code: generateTotp(origSecret, now) }),
+    });
+    expect(ownerVerify.status).toBe(200);
+
+    const ownerStepUp = await fetch(`${h.base}/v1/iam/step-up`, {
+      method: 'POST',
+      headers: as(ownerCookie2, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ totpCode: generateTotp(origSecret, now + 30_000) }),
+    });
+    expect(ownerStepUp.status).toBe(200);
+
+    const rotateEnroll = await fetch(`${h.base}/v1/iam/mfa/enroll`, {
+      method: 'POST',
+      headers: as(ownerCookie2, SYNTHETIC.tenantA),
+    });
+    expect(rotateEnroll.status).toBe(200);
+    const { secret: rotatedSecret } = (await json(rotateEnroll)) as { secret: string };
+    expect(rotatedSecret).not.toBe(origSecret);
+
+    const rotateVerify = await fetch(`${h.base}/v1/iam/mfa/verify`, {
+      method: 'POST',
+      headers: as(ownerCookie2, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ code: generateTotp(rotatedSecret, now) }),
+    });
+    expect(rotateVerify.status).toBe(200);
+  });
+
+  it('k) S2-B2: suspension is bounded to caller tenant + campus scope without locking out Tenant B or sibling campuses', async () => {
+    const targetTenantBCookie = await signIn(h.base, multiTenantUser);
+    expect((await fetch(`${h.base}/v1/me`, { headers: as(targetTenantBCookie, SYNTHETIC.tenantB) })).status).toBe(200);
+
+    const stepUpA = await fetch(`${h.base}/v1/iam/step-up`, {
+      method: 'POST',
+      headers: as(adminMfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ password: USERS.a.password }),
+    });
+    expect(stepUpA.status).toBe(200);
+
+    // Campus A admin (USERS.a, scope C) suspends multiTenantUser in Tenant A -> 200.
+    const suspendInA = await fetch(`${h.base}/v1/iam/accounts/${multiTenantUserId}/suspend`, {
+      method: 'POST',
+      headers: as(adminMfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ reason: 'Campus A scoped suspension' }),
+    });
+    expect(suspendInA.status).toBe(200);
+
+    // Target's existing AND fresh sessions in Tenant B remain valid (200).
+    expect((await fetch(`${h.base}/v1/me`, { headers: as(targetTenantBCookie, SYNTHETIC.tenantB) })).status).toBe(200);
+    const freshTenantBCookie = await signIn(h.base, multiTenantUser);
+    expect((await fetch(`${h.base}/v1/me`, { headers: as(freshTenantBCookie, SYNTHETIC.tenantB) })).status).toBe(200);
+
+    // Inside Tenant A: Campus A membership is suspended while sibling Campus B membership remains active.
+    const adminDb = createDatabase({ url: h.urls.migrator, max: 1 });
+    const statuses = await adminDb.withTenant(SYNTHETIC.tenantA, async (tx) => {
+      const r = await tx.execute<{ school_id: string; status: string }>(
+        sql`select school_id, status from core_tenancy.memberships where user_id = ${multiTenantUserId} order by id asc`,
+      );
+      return r.rows;
+    });
+    expect(statuses.find((r) => r.school_id === SCHOOLS.a)?.status).toBe('suspended');
+    expect(statuses.find((r) => r.school_id === schoolBInTenantA)?.status).toBe('active');
+
+    // Campus A admin trying to suspend a user who ONLY belongs to sibling Campus B gets 404 (non-disclosure).
+    const siblingOnlySuspend = await fetch(`${h.base}/v1/iam/accounts/${campusBOnlyUserId}/suspend`, {
+      method: 'POST',
+      headers: as(adminMfaCookieA, SYNTHETIC.tenantA, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ reason: 'Out-of-campus attempt' }),
+    });
+    expect(siblingOnlySuspend.status).toBe(404);
+
+    const campusBStatus = await adminDb.withTenant(SYNTHETIC.tenantA, async (tx) => {
+      const r = await tx.execute<{ status: string }>(
+        sql`select status from core_tenancy.memberships where user_id = ${campusBOnlyUserId} and school_id = ${schoolBInTenantA}`,
+      );
+      return r.rows[0]?.status;
+    });
+    await adminDb.close();
+    expect(campusBStatus).toBe('active');
   });
 });

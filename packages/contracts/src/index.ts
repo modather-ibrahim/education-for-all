@@ -261,10 +261,32 @@ export const SafeguardingDocViewRequestSchema = z
   })
   .meta({ id: 'SafeguardingDocViewRequest' });
 
+export const SupportGrantModuleSchema = z.enum([
+  'academic',
+  'admissions',
+  'ai',
+  'attendance',
+  'authz',
+  'calendar',
+  'config',
+  'family',
+  'finance',
+  'govx',
+  'hub',
+  'iam',
+  'inspection',
+  'notify',
+  'reports',
+  'tenancy',
+  'transport',
+  'trust',
+  'workflow',
+]);
+
 export const CreateSupportGrantRequestSchema = z
   .object({
     supportUserId: z.string().min(1),
-    modules: z.array(z.string().min(1)).min(1),
+    modules: z.array(SupportGrantModuleSchema).min(1),
     durationHours: z.number().positive(),
     reason: z.string().min(5).max(500),
   })

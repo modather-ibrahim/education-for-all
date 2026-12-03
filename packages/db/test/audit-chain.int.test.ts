@@ -1,12 +1,22 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pg from 'pg';
 import { newId } from '@pc/ports';
 import { startPostgres, SYNTHETIC, TEST_ROLE_PASSWORDS, type TestDatabase } from '@pc/testkit';
 import { createDatabase, sqlState, verifyAuditChain, type Database } from '../src/index.js';
 import {
+  bootstrapCluster,
   checkDatabaseSecurity,
+  MIGRATIONS_FOLDER,
   provisionDatabase,
   provisionTenant,
+  ROLES,
+  runMigrations,
   TenantRegionNotPermittedError,
   withRawClientForTests,
 } from '../src/admin/index.js';
@@ -266,5 +276,108 @@ describe('MS-01 Slice 2: Hash-Chained Audit Log & Tenant Provisioning (FS-TEN-01
 
   it('passes checkDatabaseSecurity(urls.migrator) with zero violations after MS-01 S2 migration', async () => {
     expect(await checkDatabaseSecurity(urls.migrator)).toEqual([]);
+  });
+
+  it('S2-B3 / M-1 / M-2: upgrades a non-empty 0003 database with existing audit rows cleanly to 0004 and blocks app_role updates on audit_chain_heads', async () => {
+    const upgradePg = await startPostgres();
+    const tmpMigrations = mkdtempSync(join(tmpdir(), 'pc-migr-0003-'));
+    let upgradeMigrator: Database | undefined;
+    let upgradeApp: Database | undefined;
+
+    try {
+      const database = new URL(upgradePg.superuserUrl).pathname.slice(1);
+      await bootstrapCluster(upgradePg.superuserUrl, database, TEST_ROLE_PASSWORDS);
+      const roleUrl = (role: string, pw: string) => {
+        const u = new URL(upgradePg.superuserUrl);
+        u.username = role;
+        u.password = pw;
+        return u.toString();
+      };
+      const migratorUrl = roleUrl(ROLES.migrator, TEST_ROLE_PASSWORDS.migrator);
+      const appUrl = roleUrl(ROLES.app, TEST_ROLE_PASSWORDS.app);
+
+      // Copy ONLY 0000..0003 migrations + trimmed journal to simulate an existing deployment before 0004.
+      mkdirSync(join(tmpMigrations, 'meta'), { recursive: true });
+      const journalRaw = JSON.parse(readFileSync(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8')) as {
+        version: string;
+        dialect: string;
+        entries: Array<{ tag: string }>;
+      };
+      const pre0004Entries = journalRaw.entries.filter((e) => !e.tag.startsWith('0004_'));
+      for (const entry of pre0004Entries) {
+        copyFileSync(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(tmpMigrations, `${entry.tag}.sql`));
+      }
+      writeFileSync(join(tmpMigrations, 'meta', '_journal.json'), JSON.stringify({ ...journalRaw, entries: pre0004Entries }));
+
+      const pool0003 = new pg.Pool({ connectionString: migratorUrl, max: 1 });
+      try {
+        await migrate(drizzle(pool0003), { migrationsFolder: tmpMigrations, migrationsSchema: 'drizzle' });
+      } finally {
+        await pool0003.end();
+      }
+
+      upgradeMigrator = createDatabase({ url: migratorUrl, max: 2 });
+      upgradeApp = createDatabase({ url: appUrl, max: 2 });
+
+      for (const [code, tenantId] of [
+        ['upg-a', SYNTHETIC.tenantA],
+        ['upg-b', SYNTHETIC.tenantB],
+      ] as const) {
+        await upgradeMigrator.withTenant(tenantId, async (tx) => {
+          await tx.execute(sql`
+            insert into core_tenancy.tenants (tenant_id, code, name_ar, name_en, country_profile, region, created_by)
+            values (${tenantId}, ${code}, 'ترقية', 'Upgrade Tenant', 'UAE', 'me-dubai-1', 'test')
+          `);
+        });
+      }
+
+      // Insert 2 existing audit_log rows per tenant BEFORE upgrading to 0004 (including '|' and Arabic to cover M-2).
+      for (const tenantId of [SYNTHETIC.tenantA, SYNTHETIC.tenantB]) {
+        await upgradeApp.withTenant(tenantId, async (tx) => {
+          await tx.execute(sql`
+            insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
+            values ((select app.require_tenant()), ${newId()}, 'actor|one', 'pre.upgrade.first', 'subj|أول', '{"pipe":"a|b"}'::jsonb)
+          `);
+          await tx.execute(sql`
+            insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
+            values ((select app.require_tenant()), ${newId()}, 'actor-two', 'pre.upgrade.second', 'subj-2', '{"n":2}'::jsonb)
+          `);
+        });
+      }
+
+      // Apply 0004 on the non-empty database: must succeed without 23505 duplicate key on (tenant_id, seq).
+      await runMigrations(migratorUrl);
+
+      for (const tenantId of [SYNTHETIC.tenantA, SYNTHETIC.tenantB]) {
+        const res = await upgradeApp.withTenant(tenantId, (tx) => verifyAuditChain(tx));
+        expect(res).toMatchObject({ valid: true, count: 2, lastSeq: 2, brokenAtSeq: null });
+      }
+
+      // Appending new rows as app_role after upgrade succeeds via SECURITY DEFINER trigger and maintains chain.
+      await upgradeApp.withTenant(SYNTHETIC.tenantA, async (tx) => {
+        await tx.execute(sql`
+          insert into core_audit.audit_log (tenant_id, id, actor, action, subject, data)
+          values ((select app.require_tenant()), ${newId()}, 'post|actor', 'post.upgrade.third', 'subj-3', '{"step":3}'::jsonb)
+        `);
+        const verified = await verifyAuditChain(tx);
+        expect(verified).toMatchObject({ valid: true, count: 3, lastSeq: 3, brokenAtSeq: null });
+      });
+
+      // M-1: app_role must NOT be able to mutate core_audit.audit_chain_heads directly.
+      const headTamper = upgradeApp.withTenant(SYNTHETIC.tenantA, (tx) =>
+        tx.execute(sql`update core_audit.audit_chain_heads set last_seq = 0`),
+      );
+      await expect(headTamper).rejects.toSatisfy((err: unknown) => {
+        const e = err as { cause?: unknown };
+        return sqlState(e.cause ?? e) === '42501';
+      });
+
+      expect(await checkDatabaseSecurity(migratorUrl)).toEqual([]);
+    } finally {
+      await upgradeApp?.close();
+      await upgradeMigrator?.close();
+      rmSync(tmpMigrations, { recursive: true, force: true });
+      await upgradePg.stop();
+    }
   });
 });

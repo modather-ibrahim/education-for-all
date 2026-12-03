@@ -34,6 +34,7 @@
   "errors.auth.session_idle_expired": "Your session expired due to inactivity. Please sign in again.",
   "errors.authz.denied": "You do not have permission to perform this action.",
   "errors.iam.totp_invalid": "The verification code is invalid.",
+  "errors.iam.mfa_re_enroll_requires_step_up": "Confirm your identity with step-up authentication before rotating MFA.",
   "errors.iam.step_up_invalid": "We couldn't verify your identity for step-up authentication.",
   "errors.iam.last_admin_lockout": "You cannot suspend the last active school administrator.",
   "errors.trust.support_access_duration_exceeded": "Support access duration cannot exceed 72 hours.",

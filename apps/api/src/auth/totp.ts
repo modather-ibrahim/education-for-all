@@ -1,11 +1,11 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const TOTP_PERIOD_SECONDS = 30;
 const TOTP_DIGITS = 6;
 
-function deriveAesKey(appSecret: string): Buffer {
-  return createHash('sha256').update(appSecret, 'utf8').digest();
+function deriveKey(appSecret: string, info: string, salt = ''): Buffer {
+  return Buffer.from(hkdfSync('sha256', Buffer.from(appSecret, 'utf8'), Buffer.from(salt, 'utf8'), Buffer.from(info, 'utf8'), 32));
 }
 
 export function generateBase32Secret(byteLength = 20): string {
@@ -61,17 +61,22 @@ export function generateTotpCode(secret: string, timestampMs = Date.now(), stepO
   return String(binary % 10 ** TOTP_DIGITS).padStart(TOTP_DIGITS, '0');
 }
 
-export function verifyTotpCode(secret: string, candidate: string, timestampMs = Date.now()): boolean {
-  if (!/^\d{6}$/.test(candidate)) return false;
+export function verifyTotpCodeWithCounter(secret: string, candidate: string, timestampMs = Date.now()): number | null {
+  if (!/^\d{6}$/.test(candidate)) return null;
   const candidateBuf = Buffer.from(candidate, 'utf8');
-  let matched = false;
+  const baseCounter = Math.floor(timestampMs / 1000 / TOTP_PERIOD_SECONDS);
+  let matchedCounter: number | null = null;
   for (const offset of [-1, 0, 1]) {
     const expected = Buffer.from(generateTotpCode(secret, timestampMs, offset), 'utf8');
     if (expected.length === candidateBuf.length && timingSafeEqual(expected, candidateBuf)) {
-      matched = true;
+      matchedCounter = baseCounter + offset;
     }
   }
-  return matched;
+  return matchedCounter;
+}
+
+export function verifyTotpCode(secret: string, candidate: string, timestampMs = Date.now()): boolean {
+  return verifyTotpCodeWithCounter(secret, candidate, timestampMs) !== null;
 }
 
 export function buildOtpAuthUri(email: string, secret: string, issuer = 'PlatformCore'): string {
@@ -79,8 +84,13 @@ export function buildOtpAuthUri(email: string, secret: string, issuer = 'Platfor
   return `otpauth://totp/${label}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=${TOTP_DIGITS}&period=${TOTP_PERIOD_SECONDS}`;
 }
 
-export function encryptSensitiveString(plaintext: string, appSecret: string): string {
-  const key = deriveAesKey(appSecret);
+export function encryptSensitiveString(
+  plaintext: string,
+  appSecret: string,
+  context = 'pc:iam:totp:aes-256-gcm:v1',
+  tenantSalt = '',
+): string {
+  const key = deriveKey(appSecret, context, tenantSalt);
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
@@ -88,18 +98,24 @@ export function encryptSensitiveString(plaintext: string, appSecret: string): st
   return `${iv.toString('base64url')}.${tag.toString('base64url')}.${ciphertext.toString('base64url')}`;
 }
 
-export function decryptSensitiveString(packed: string, appSecret: string): string {
+export function decryptSensitiveString(
+  packed: string,
+  appSecret: string,
+  context = 'pc:iam:totp:aes-256-gcm:v1',
+  tenantSalt = '',
+): string {
   const [ivB64, tagB64, ctB64] = packed.split('.');
   if (!ivB64 || !tagB64 || !ctB64) throw new Error('Malformed encrypted secret envelope');
-  const key = deriveAesKey(appSecret);
+  const key = deriveKey(appSecret, context, tenantSalt);
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64url'));
   decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
   const plain = Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64url')), decipher.final()]);
   return plain.toString('utf8');
 }
 
-export function blindIndexValue(value: string, appSecret: string): string {
-  return createHmac('sha256', appSecret).update(value.trim(), 'utf8').digest('hex');
+export function blindIndexValue(value: string, appSecret: string, tenantId: string): string {
+  const key = deriveKey(appSecret, 'pc:tenancy:identity_doc:blind_index:v1', tenantId);
+  return createHmac('sha256', key).update(value.trim(), 'utf8').digest('hex');
 }
 
 export function maskIdentityNumber(value: string): string {
